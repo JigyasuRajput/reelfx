@@ -52,8 +52,9 @@ reelfx app
 
 ## Three ways to edit
 
-**1. In the app.** `reelfx app` opens the editor in your browser.
-Drop a video, pick a template on the left, drag effects from the right onto the timeline, and export.
+**1. In the app.** `reelfx app` opens the editor in your browser. Two modes, one switch at the top:
+- **✦ AI:** type what you want (*"make it hype, AI and MONEY behind my head, confetti at the end"*). The AI fills in the editor; change anything, then export. Use your own Claude subscription (through Claude Code), or a Claude, OpenAI, Gemini or OpenRouter key.
+- **Manual:** pick a template on the left, drag effects from the right onto the timeline, and export. No AI needed.
 
 **2. One command.**
 

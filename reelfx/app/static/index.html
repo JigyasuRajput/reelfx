@@ -240,6 +240,31 @@
     .settingsBtn { display:none !important; }
     .bar { max-width:none; }
   }
+  .modeSeg { width:170px; } .modeSeg button { font-size:12.5px; }
+  body[data-mode="ai"] #paneTpl, body[data-mode="manual"] #paneAI, body[data-mode="manual"] #aiChip { display:none !important; }
+  #paneAI { display:flex; flex-direction:column; min-height:0; flex:1; }
+  .conn { margin:10px 14px 0; display:flex; align-items:center; gap:9px; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--raised); font-size:12.5px; color:var(--muted); }
+  .conn b { color:var(--text); font-weight:600; } .conn .sp { flex:1; }
+  .chat { flex:1; min-height:0; overflow:auto; padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:92%; padding:9px 12px; border-radius:12px; font-size:13px; line-height:1.45; }
+  .msg.me { align-self:flex-end; background:#fafafa; color:#000; border-bottom-right-radius:4px; }
+  .msg.ai { align-self:flex-start; background:var(--raised); border:1px solid var(--line); border-bottom-left-radius:4px; }
+  .msg.ai ul { margin:6px 0 0 16px; color:var(--muted); font-size:12px; } .msg.ai li { margin:2px 0; }
+  .msg.ai .sum { margin-top:7px; font-size:11.5px; color:var(--faint); }
+  .msg.ai .acts { display:flex; gap:6px; margin-top:9px; }
+  .msg.err { color:var(--err); }
+  .hello { color:var(--muted); font-size:12.5px; line-height:1.55; } .hello b { color:var(--text); }
+  .ideas { display:flex; flex-wrap:wrap; gap:6px; padding:0 14px 10px; }
+  .ideas button { height:26px; padding:0 10px; border-radius:99px; border:1px solid var(--line); background:none; color:var(--muted); font-size:11.5px; cursor:pointer; }
+  .ideas button:hover { color:var(--text); border-color:var(--line2); }
+  .composer { border-top:1px solid var(--line); padding:10px 12px 12px; display:flex; gap:8px; align-items:flex-end; }
+  .composer textarea { flex:1; min-height:44px; max-height:140px; resize:vertical; padding:9px 10px; background:var(--bg); border:1px solid var(--line); border-radius:9px; color:var(--text); font:inherit; outline:none; }
+  .composer textarea:focus { border-color:#fafafa; }
+  .prov { display:grid; gap:7px; margin:4px 0 12px; }
+  .prov label { display:flex; gap:10px; align-items:flex-start; padding:9px 11px; border:1px solid var(--line); border-radius:9px; cursor:pointer; }
+  .prov label.on { border-color:#fafafa; background:var(--raised); }
+  .prov input { margin-top:3px; accent-color:#fafafa; } .prov b { display:block; font-size:13px; } .prov small { color:var(--faint); font-size:11.5px; }
+  .prov .ok { margin-left:auto; font-size:11px; color:var(--muted); white-space:nowrap; }
   .modal { position:fixed; inset:0; background:#000b; backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:10; }
   .modal .box { width:420px; background:var(--surface); border:1px solid var(--line2); border-radius:14px; padding:22px; box-shadow:0 30px 80px #000c; }
   .modal h3 { font-size:16px; font-weight:650; letter-spacing:-0.02em; }
@@ -252,7 +277,8 @@
   <div class="brand"><div class="mark"></div>reelfx</div>
   <div class="crumb"><span>/</span><b id="projName">New project</b></div>
   <div class="sp"></div>
-  <button class="chip-status" onclick="openSettings()"><span class="dot" id="claudeDot"></span><span id="claudeTxt">Claude not connected</span></button>
+  <div class="seg modeSeg" id="modeSeg"><button data-m="ai" onclick="setMode('ai')">✦ AI</button><button data-m="manual" onclick="setMode('manual')">Manual</button></div>
+  <button class="chip-status" id="aiChip" onclick="openConnect()"><span class="dot" id="claudeDot"></span><span id="claudeTxt">Connect an AI</span></button>
   <button class="btn settingsBtn" onclick="document.body.classList.toggle('show-settings')">Edit &amp; effects</button>
   <button class="btn" id="pvTopBtn" onclick="previewVideo()" disabled>▶ Preview</button>
   <button class="btn primary" id="exportBtn" onclick="exportVideo()" disabled>Export</button>
@@ -261,6 +287,13 @@
 
 <div class="app">
   <aside class="pane l">
+    <div id="paneAI">
+      <div class="lttl"><b>AI editor</b><small>Say what you want. It fills in the editor; change anything, then export.</small></div>
+      <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">No AI connected</span><span class="sp"></span><button class="btn sm" onclick="openConnect()" id="connBtn">Connect</button></div>
+      <div class="chat" id="chat"><div class="hello" id="hello">Drop a video, then tell me how to edit it. For example:<br><b>“make it hype, put AI and MONEY behind my head”</b><br><b>“clean captions only, cut the silences”</b><br><b>“cinematic 16:9, confetti at the end”</b><br><br>Follow-ups work too: <b>“remove the confetti”</b>, <b>“use Float instead”</b>.</div></div>
+      <div class="ideas" id="ideas"><button>Make it hype</button><button>Clean captions only</button><button>Words behind my head</button><button>Glass frame, 3D words</button><button>Best 30 seconds</button></div>
+      <div class="composer"><textarea id="prompt" placeholder="Tell the AI how to edit this video…"></textarea><button class="btn primary" id="sendBtn" onclick="sendPrompt()">Send</button></div>
+    </div>
     <div id="paneTpl" class="scroll">
       <div class="lttl"><b>Templates</b><small>A template is the whole edit: captions, cuts, sounds and look in one go.</small></div>
       <div class="filters" id="cats"></div>
@@ -304,15 +337,7 @@
     <div class="lhead"><div class="seg"><button class="on" id="libEdit" onclick="libTab('edit')">Edit</button><button id="libFx" onclick="libTab('fx')">Effects</button><button id="libSfx" onclick="libTab('sfx')">Sounds</button><button id="libVfx" onclick="libTab('vfx')">VFX</button></div></div>
     <div class="scroll ins" id="paneEdit">
       <div class="ttl" id="tplName">No template selected</div>
-      <div class="desc" id="tplDesc">Pick one from the library, or let Claude choose.</div>
-
-      <div class="ai">
-        <h4>Edit with Claude</h4>
-        <p>Reads your video and picks the template, hero words and settings, with reasons.</p>
-        <button class="btn" id="claudeBtn" onclick="askClaude()">Let Claude edit</button>
-        <ul class="reasons" id="reasons"></ul>
-        <div class="err" id="claudeErr"></div>
-      </div>
+      <div class="desc" id="tplDesc">Pick one from the templates, or ask the AI.</div>
 
       <div class="field"><span>Format</span><div class="seg" id="fmtSeg"><button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="16:9">16:9</button></div></div>
       <div class="field"><span>Trim</span><div class="row2"><input type="number" id="start" step="0.1" placeholder="Start (s)"><input type="number" id="end" step="0.1" placeholder="End (s)"></div></div>
@@ -365,10 +390,13 @@
 
 <div class="lightbox" id="lightbox" onclick="this.style.display='none'"><img id="lbImg"></div>
 <div class="modal" id="settings"><div class="box">
-  <h3>Connect Claude</h3>
-  <p>Easiest: run <code>ant auth login</code> once in a terminal. Or paste an API key; it's stored only on this computer in <code>~/.reelfx/config.json</code>.</p>
-  <input type="password" id="keyIn" placeholder="sk-ant-…">
-  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Cancel</button><button class="btn primary" onclick="saveKey()">Save</button></div>
+  <h3>Connect an AI</h3>
+  <p>Use the AI you already have. Keys stay on this computer (<code>~/.reelfx/config.json</code>) and go only to the provider you pick.</p>
+  <div class="prov" id="provList"></div>
+  <div id="provHelp" class="muted" style="margin:0 0 10px"></div>
+  <div id="keyRow"><input type="password" id="keyIn" placeholder="API key"></div>
+  <div id="modelRow" style="margin-top:8px"><input type="text" id="modelIn" placeholder="Model"></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Cancel</button><button class="btn primary" onclick="saveConnect()">Save &amp; use</button></div>
 </div></div>
 
 <script>
@@ -651,11 +679,12 @@ async function upload(file) {
   try {
     const r = await fetch('/api/upload?name=' + encodeURIComponent(file.name), { method:'POST', body:file });
     const j = await r.json(); if (!r.ok) throw new Error(j.error);
-    Object.assign(S, { project:j, analyzed:false, words:[], segs:[], sel:null, timed:[] });
+    Object.assign(S, { project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[] });
     $('empty').style.display = 'none'; $('player').style.display = ''; $('vtabs').style.display = ''; $('vtPv').style.display = 'none'; $('vtOut').style.display = 'none'; showVid('src');
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = file.name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
     setStage('Loaded. Analyze speech, pick a template, or add effects.', 0); refresh();
+    if (S.mode === 'ai') S.analyzing = analyzeP().catch(() => {});   // AI mode: listen right away, so the first prompt is quick
   } catch (e) { setStage('Upload failed: ' + e.message, 0); }
 }
 
@@ -672,7 +701,7 @@ async function watch(jobId, onDone) {
 }
 async function cancelJob() { if (S.job) await api(`/api/job/${S.job}/cancel`, {}); }
 const trim = () => ({ start:$('start').value || null, end:$('end').value || null });
-async function analyze() {
+async function analyze(done) {
   if (!S.project) return; $('leftErr').textContent = '';
   try {
     const { job } = await api('/api/analyze', { id:S.project.id, ...trim() });
@@ -685,25 +714,59 @@ async function analyze() {
       renderChips(); drawTl();
       $('brainHint').innerHTML = `Suggested: <b style="color:var(--text)">${e.look.name}</b>. ${e.look.why}.`;
       if (!S.tpl && e.look) selectTpl(e.look.name === 'cinematic' ? 'cinematic' : e.look.name);
-      setStage('Analyzed. Pick a template or ask Claude, then Export.', 0); refresh();
+      setStage(S.mode === 'ai' ? 'Analyzed. Tell the AI what you want.' : 'Analyzed. Pick a template, then Export.', 0); refresh();
+      if (done) done();
     });
-  } catch (e) { $('leftErr').textContent = e.message; }
+  } catch (e) { $('leftErr').textContent = e.message; if (done) done(e); }
 }
-async function askClaude() {
-  if (!S.claude) return openSettings();
-  if (!S.analyzed) { $('claudeErr').textContent = 'Analyze speech first so Claude can read the video.'; return; }
-  $('claudeErr').textContent = ''; $('claudeBtn').disabled = true; $('claudeBtn').textContent = 'Claude is reading your video…';
+// ---- AI mode: your prompt -> the AI fills in the editor (template, words, settings, effects on the timeline)
+S.mode = localStorage.getItem('reelfx-mode') || 'ai'; S.history = [];
+function setMode(m) {
+  S.mode = m; document.body.dataset.mode = m; localStorage.setItem('reelfx-mode', m);
+  document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
+  const lib = document.querySelector('#views button[data-v="lib"]'); if (lib) lib.textContent = m === 'ai' ? 'AI' : 'Templates';
+}
+function chatAdd(cls, html) { $('hello').style.display = 'none'; const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('chat').appendChild(d); $('chat').scrollTop = 1e9; return d; }
+const analyzeP = () => new Promise((ok, no) => analyze((e) => e ? no(e) : ok()));
+function currentEdit() {
+  return { template:S.tpl ? S.tpl.id : null, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
+    hook:$('hook').value || null, card:$('card').value || null, captions:$('capSw').classList.contains('on'), captions_style:S.baseCap,
+    smart:$('smartSw').classList.contains('on'), cut:$('cutSw').classList.contains('on'), effects:S.segs.map(({label, ...g}) => g) };
+}
+function fxLabel(g) {
+  if (g.type === 'text') return (TEXT.find(t => t[0] === g.style) || [0, g.style])[1];
+  if (g.type === 'overlay') return (OVER.find(o => o[0] === g.query) || [0, g.query])[1];
+  if (g.type === 'title') return '“' + g.text + '”';
+  return ([...GLOW, ...MOTION].find(x => x[0] === g.type) || [0, g.type])[1];
+}
+function applyPlan(s) {
+  selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
+  S.words = [...new Set((s.words || []).map(norm))]; renderChips();
+  $('start').value = s.start != null ? s.start : ''; $('end').value = s.end != null ? s.end : '';
+  $('hook').value = s.hook || ''; $('card').value = s.card || '';
+  $('capSw').classList.toggle('on', s.captions !== false); $('smartSw').classList.toggle('on', !!s.smart); $('cutSw').classList.toggle('on', !!s.cut);
+  S.baseCap = s.captions_style || 'bold'; $('baseCap').textContent = 'Captions: ' + ((TEXT.find(t => t[0] === S.baseCap) || [0, S.baseCap])[1]);
+  S.segs = (s.effects || []).map(g => ({...g, label:fxLabel(g)})); S.act = null; renderSegs(); drawTl();
+}
+async function sendPrompt(text) {
+  const q = (text || $('prompt').value).trim(); if (!q) return;
+  if (!S.project) { chatAdd('ai err', 'Drop a video first, then tell me how to edit it.'); return; }
+  if (!S.ai || !S.ai.provider) { openConnect(); return; }
+  $('prompt').value = ''; chatAdd('me', esc(q)); $('sendBtn').disabled = true;
+  const wait = chatAdd('ai', S.analyzed ? 'Reading your video…' : 'Listening to your video first…');
   try {
-    const s = await api('/api/claude', { id:S.project.id });
-    selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
-    S.words = [...new Set((s.words || []).map(norm))]; renderChips();
-    if (s.start != null) $('start').value = s.start; if (s.end != null) $('end').value = s.end;
-    if (s.hook) $('hook').value = s.hook; if (s.card) $('card').value = s.card;
-    $('smartSw').classList.toggle('on', !!s.smart);
-    $('reasons').style.display = 'block'; $('reasons').innerHTML = (s.reasons || []).map(r => `<li>${r}</li>`).join('');
-  } catch (e) { $('claudeErr').textContent = e.message; }
-  $('claudeBtn').disabled = false; $('claudeBtn').textContent = 'Let Claude edit';
+    if (!S.analyzed) { await (S.analyzing || analyzeP()); if (!S.analyzed) await analyzeP(); wait.textContent = 'Reading your video…'; }
+    const s = await api('/api/ai', { id:S.project.id, prompt:q, current:S.tpl ? currentEdit() : null, history:S.history });
+    S.history.push(q); applyPlan(s);
+    const fx = (s.effects || []).length;
+    wait.innerHTML = `${esc(s.message || 'Done.')}${(s.reasons || []).length ? '<ul>' + s.reasons.map(r => `<li>${esc(r)}</li>`).join('') + '</ul>' : ''}
+      <div class="sum">${esc(S.tpl ? S.tpl.name : s.template)} · ${s.format}${S.words.length ? ' · ' + esc(S.words.join(', ')) : ''}${fx ? ` · ${fx} effect${fx > 1 ? 's' : ''}` : ''} · ${esc(s.provider || '')}</div>
+      <div class="acts"><button class="btn sm" onclick="previewVideo()">▶ Preview</button><button class="btn sm primary" onclick="exportVideo()">Export</button></div>`;
+  } catch (e) { wait.className = 'msg ai err'; wait.textContent = e.message; }
+  $('sendBtn').disabled = false; $('chat').scrollTop = 1e9;
 }
+$('prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendPrompt(); } });
+document.querySelectorAll('#ideas button').forEach(b => b.onclick = () => sendPrompt(b.textContent));
 function exportBody() {
   return { id:S.project.id, template:S.tpl.id, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
@@ -725,16 +788,45 @@ async function exportVideo() {
 }
 function refresh() { $('exportBtn').disabled = !(S.project && S.tpl) || !!S.job; $('pvTopBtn').disabled = !(S.project && S.tpl) || !!S.job; $('analyzeBtn').disabled = !S.project || !!S.job; }
 
-async function loadSettings() { const s = await api('/api/settings'); S.claude = s.claude;
-  $('claudeTxt').textContent = s.claude ? 'Claude connected' : 'Claude not connected'; $('claudeDot').classList.toggle('on', s.claude); }
-function openSettings() { $('settings').style.display = 'flex'; }
+const HELP = {
+  claude_code: (st) => st.claude_cli ? 'Found Claude Code on this computer. reelfx uses your own Claude login: no API key, nothing extra to pay.'
+    : 'Install Claude Code from claude.com/claude-code and sign in once with your Claude account, then come back. (Or edit right inside Claude: reelfx works there through MCP.)',
+  anthropic: () => 'Paste a key from console.anthropic.com, or run <code>ant auth login</code> once in a terminal.',
+  openai: () => 'Paste a key from platform.openai.com.',
+  gemini: () => 'Paste a key from aistudio.google.com.',
+  openrouter: () => 'Paste a key from openrouter.ai/keys. Any model it serves works.',
+};
+async function loadSettings() {
+  S.ai = await api('/api/settings'); const p = S.ai.providers.find(x => x.id === S.ai.provider);
+  $('claudeTxt').textContent = p ? p.name : 'Connect an AI'; $('claudeDot').classList.toggle('on', !!p);
+  $('connTxt').innerHTML = p ? `Using <b>${esc(p.name)}</b>` : 'No AI connected'; $('connDot').classList.toggle('on', !!p); $('connBtn').textContent = p ? 'Change' : 'Connect';
+}
+function pickProv(id) {
+  S.pick = id; const st = S.ai, p = st.providers.find(x => x.id === id);
+  document.querySelectorAll('#provList label').forEach(l => l.classList.toggle('on', l.dataset.id === id));
+  $('provHelp').innerHTML = HELP[id](st);
+  $('keyRow').style.display = p.needs_key ? '' : 'none'; $('keyIn').value = ''; $('keyIn').placeholder = p.has_key ? 'Key saved (paste a new one to replace it)' : 'API key';
+  $('modelRow').style.display = id === 'claude_code' && !st.claude_cli ? 'none' : ''; $('modelIn').value = p.model || ''; $('modelIn').placeholder = id === 'claude_code' ? 'Model (empty: your Claude Code default)' : 'Model';
+}
+async function openConnect() {
+  await loadSettings(); const st = S.ai;
+  $('provList').innerHTML = st.providers.map(p => `<label data-id="${p.id}" onclick="pickProv('${p.id}')"><input type="radio" name="prov" ${p.id === (st.provider || st.chosen || 'claude_code') ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${p.id === 'claude_code' ? 'Pro or Max plan, through Claude Code' : p.needs_key ? 'your own API key' : ''}</small></span><span class="ok">${p.ready ? '✓ ready' : ''}</span></label>`).join('');
+  pickProv(st.provider || st.chosen || 'claude_code'); $('settings').style.display = 'flex';
+}
 function closeSettings() { $('settings').style.display = 'none'; }
-async function saveKey() { await api('/api/settings', { anthropic_api_key:$('keyIn').value }); $('keyIn').value = ''; closeSettings(); loadSettings(); }
+async function saveConnect() {
+  const body = { provider:S.pick, model:$('modelIn').value }; if ($('keyIn').value.trim()) body.key = $('keyIn').value;
+  try { S.ai = await api('/api/settings', body); } catch (e) { $('provHelp').textContent = e.message; return; }
+  $('keyIn').value = ''; await loadSettings();
+  const p = S.ai.providers.find(x => x.id === S.pick);
+  if (!p.ready) { $('provHelp').innerHTML = (p.needs_key ? 'Paste a key to use ' + esc(p.name) + '.' : HELP[S.pick](S.ai)); return; }
+  closeSettings();
+}
 
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => { document.body.dataset.view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.v === 'stage') setTimeout(drawTl, 30); });
 window.addEventListener('resize', () => drawTl());
-loadTemplates(); loadSettings(); renderFx(); renderSegs(); drawTl();
+setMode(S.mode); loadTemplates(); loadSettings(); renderFx(); renderSegs(); drawTl();
 </script>
 </body>
 </html>

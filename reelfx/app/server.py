@@ -208,7 +208,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(j or {'error': 'no such job'}, 200 if j else 404)
             if p == '/api/settings':
                 from .. import ai_editor
-                return self.send_json({'claude': ai_editor.available(), 'model': ai_editor.MODEL})
+                return self.send_json(ai_editor.status())
             return self.send_json({'error': 'not found'}, 404)
         except ValueError as e:
             return self.send_json({'error': str(e)}, 400)
@@ -283,7 +283,7 @@ class H(BaseHTTPRequestHandler):
                     return dict(video=f'/files/{pid}/{rel}', preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])
                 return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after,
                                                       env={'REELFX_RENDER_FPS': '15'} if o.get('preview') else None)})
-            if p == '/api/claude':                                  # Claude picks template + words + settings
+            if p in ('/api/ai', '/api/claude'):                     # the AI editor: your prompt -> template, words, settings, effects
                 from .. import ai_editor, brain
                 o = self.body(); pid = o['id']
                 d = project_dir(pid)
@@ -295,16 +295,19 @@ class H(BaseHTTPRequestHandler):
                 dur = ws[-1]['t1'] if ws else 0
                 clips = brain.best_clips(ws, dur) if dur > 75 else None
                 try:
-                    s = ai_editor.suggest([dict(id=t['id'], name=t['name'], description=t['desc']) for t in TEMPLATES], ws, edl, dur, clips)
+                    s = ai_editor.suggest([dict(id=t['id'], name=t['name'], description=t['desc']) for t in TEMPLATES], ws, edl, dur, clips,
+                                          prompt=o.get('prompt'), current=o.get('current'), history=o.get('history'))
                 except Exception as e:
-                    return self.send_json({'error': f'Claude: {e}'}, 502)
+                    return self.send_json({'error': str(e)}, 502)
                 return self.send_json(s)
             if p == '/api/settings':
                 from .. import ai_editor
                 o = self.body()
                 if 'anthropic_api_key' in o:
                     ai_editor.save_key(o['anthropic_api_key'] or '')
-                return self.send_json({'claude': ai_editor.available()})
+                if o.get('provider') or 'key' in o or 'model' in o:
+                    ai_editor.save(o.get('provider'), o.get('key'), o.get('model'))
+                return self.send_json(ai_editor.status())
             if p.startswith('/api/job/') and p.endswith('/cancel'):
                 j = JOBS.get(p.split('/')[3])
                 if j and j.get('pid') and j['status'] == 'running':

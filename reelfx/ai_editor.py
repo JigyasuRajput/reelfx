@@ -1,96 +1,283 @@
-"""'Edit with Claude': Claude reads the transcript and the editor brain's plan, then picks the template, hero words,
-format, grade, trim and any template text, with a short reason for each choice.
+"""The AI editor behind the app's AI mode: the user types what they want ("make it hype, AI and MONEY behind my head,
+confetti at the end"), the AI reads the transcript, the editor brain's plan and the catalogs, and answers with an edit
+plan: template, hero words, format, grade, trim, template text, caption style and effects with times. The app fills the
+editor with it, so the user sees every choice, can change any of it, and exports.
 
-Credentials: the zero-arg client resolves ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN or an `ant auth login` profile;
-a key pasted in the app is stored in ~/.reelfx/config.json (mode 600) and passed explicitly.
-Everything else in reelfx works without Claude."""
-import json, os
+Use whatever AI you have:
+  claude_code  your Claude subscription, through the Claude Code CLI on this computer (`claude -p`); no key
+  anthropic    a Claude API key (or `ant auth login`, or ANTHROPIC_API_KEY)
+  openai       an OpenAI API key
+  gemini       a Google Gemini API key
+  openrouter   an OpenRouter key (any model it serves)
+
+Keys are stored only on this computer in ~/.reelfx/config.json (mode 600) and sent only to the provider you picked.
+Everything else in reelfx works without AI."""
+import json, os, re, shutil, subprocess, urllib.request, urllib.error
 
 MODEL = 'claude-opus-5-5'
 CONFIG = os.path.expanduser('~/.reelfx/config.json')
+PROVIDERS = {   # id -> (name, default model, needs a key)
+    'claude_code': ('Claude (your subscription)', '', False),
+    'anthropic': ('Claude API key', MODEL, True),
+    'openai': ('OpenAI', 'gpt-5', True),
+    'gemini': ('Google Gemini', 'gemini-2.5-flash', True),
+    'openrouter': ('OpenRouter', 'openrouter/auto', True),
+}
+TEXT_STYLES = ['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'boxed', 'highlight', 'pop', 'bounce']
+OVERLAYS = ['light leak', 'confetti', 'glitch', 'speed lines']
+EFFECTS = ['text', 'title', 'overlay', 'zoom', 'shake', 'bw', 'focus', 'bgcolor']
 
 SCHEMA = {
     'type': 'object',
     'properties': {
+        'message': {'type': 'string', 'description': 'one or two short sentences to the user: what you did'},
         'template': {'type': 'string', 'description': 'one template id from the catalog'},
         'format': {'type': 'string', 'enum': ['9:16', '4:5', '16:9']},
-        'grade': {'type': 'string', 'enum': ['cinematic', 'clean', 'warm', 'moody', 'film', 'none']},
-        'words': {'type': 'array', 'items': {'type': 'string'}, 'description': '2-4 hero words, exactly as spoken'},
+        'grade': {'type': 'string', 'enum': ['auto', 'cinematic', 'clean', 'warm', 'moody', 'film', 'none']},
+        'words': {'type': 'array', 'items': {'type': 'string'}, 'description': '0-4 hero words, exactly as spoken'},
         'start': {'type': ['number', 'null'], 'description': 'clip start in source seconds, or null for the whole video'},
         'end': {'type': ['number', 'null']},
-        'hook': {'type': ['string', 'null'], 'description': 'hook title for the creator template, else null'},
-        'card': {'type': ['string', 'null'], 'description': 'story-sticker question for the studio template, else null'},
+        'hook': {'type': ['string', 'null'], 'description': 'hook title (creator template), else null'},
+        'card': {'type': ['string', 'null'], 'description': 'story-sticker question (studio, grid), else null'},
+        'captions': {'type': 'boolean'},
+        'captions_style': {'type': 'string', 'description': 'custom template caption style: ' + ' | '.join(TEXT_STYLES + ['none'])},
         'smart': {'type': 'boolean', 'description': 'add sound effects and overlays by meaning'},
-        'reasons': {'type': 'array', 'items': {'type': 'string'}, 'description': '3-6 short reasons, one per decision'},
+        'cut': {'type': 'boolean', 'description': 'cut silences (custom template)'},
+        'effects': {'type': 'array', 'description': 'effects on parts of the video; only rendered with the custom template', 'items': {
+            'type': 'object',
+            'properties': {
+                'type': {'type': 'string', 'enum': EFFECTS},
+                't0': {'type': 'number', 'description': 'source seconds'},
+                't1': {'type': 'number'},
+                'style': {'type': ['string', 'null'], 'description': 'for type text: ' + ' | '.join(TEXT_STYLES)},
+                'query': {'type': ['string', 'null'], 'description': 'for type overlay: ' + ' | '.join(OVERLAYS)},
+                'text': {'type': ['string', 'null'], 'description': 'for type title: the title text'},
+            },
+            'required': ['type', 't0', 't1', 'style', 'query', 'text'], 'additionalProperties': False}},
+        'reasons': {'type': 'array', 'items': {'type': 'string'}, 'description': '2-6 short reasons, one per decision'},
     },
-    'required': ['template', 'format', 'grade', 'words', 'start', 'end', 'hook', 'card', 'smart', 'reasons'],
+    'required': ['message', 'template', 'format', 'grade', 'words', 'start', 'end', 'hook', 'card', 'captions', 'captions_style',
+                 'smart', 'cut', 'effects', 'reasons'],
     'additionalProperties': False,
 }
 
-SYSTEM = """You are the editor inside reelfx, a video-editing app for creators. You choose how to edit one talking-head clip.
-Pick exactly one template from the catalog, 2-4 hero words copied exactly from the transcript, the format, the colour grade,
-and, for videos longer than about 75 seconds, a 20-60 second window that is one complete thought opening on a strong line.
-Match the template to the delivery and content (the catalog says what each is for). Prefer words that carry the idea
-(nouns, contrasts, numbers), never filler. Keep each reason to one short sentence a creator understands."""
+SYSTEM = """You are the editor inside reelfx, a video-editing app for creators. You decide how to edit one talking-head clip.
+
+If the user wrote a request, do what it asks; otherwise make the best edit yourself. When a current edit is given, keep
+everything the request doesn't change (a follow-up like "remove the confetti" changes only that).
+
+- Pick exactly one template from the catalog. Match it to the delivery and the content (the catalog says what each is for).
+- Hero words: 0-4 words copied exactly from the transcript that carry the idea (nouns, contrasts, numbers), never filler.
+- Effects (text styles on a part, overlays, zoom, shake, black-and-white, titles, focus blur, colour room) only render with
+  the "custom" template (Captions & Effects), which keeps the whole video. If the user asks for those, pick "custom";
+  with any other template, effects must be []. Effect times are source seconds inside the video; 1.5-3 s each.
+- For videos longer than about 75 seconds with no trim asked for, choose a 20-60 second window that is one complete thought.
+- grade "auto" keeps the template's default. Keep reasons to one short sentence a creator understands."""
 
 
-def load_key():
+# ---------------------------------------------------------------- settings
+
+def _cfg():
     try:
-        return json.load(open(CONFIG)).get('anthropic_api_key') or None
+        return json.load(open(CONFIG))
     except Exception:
-        return None
+        return {}
 
 
-def save_key(key):
+def _save(c):
     os.makedirs(os.path.dirname(CONFIG), exist_ok=True)
-    c = {}
-    if os.path.exists(CONFIG):
-        try:
-            c = json.load(open(CONFIG))
-        except Exception:
-            c = {}
-    c['anthropic_api_key'] = key.strip() or None
     with open(CONFIG, 'w') as f:
         json.dump(c, f)
     os.chmod(CONFIG, 0o600)
 
 
+def load_key(provider='anthropic'):
+    return _cfg().get(f'{provider}_api_key') or None
+
+
+def save_key(key, provider='anthropic'):
+    c = _cfg(); c[f'{provider}_api_key'] = (key or '').strip() or None; _save(c)
+
+
+def save(provider=None, key=None, model=None):
+    c = _cfg()
+    if provider:
+        if provider not in PROVIDERS:
+            raise ValueError(f'unknown provider {provider}')
+        c['provider'] = provider
+    p = provider or c.get('provider')
+    if key is not None and p:
+        c[f'{p}_api_key'] = key.strip() or None
+    if model is not None and p:
+        c.setdefault('models', {})[p] = model.strip() or None
+    _save(c)
+
+
+def claude_cli():
+    """The Claude Code CLI, if it's installed (it runs on the user's own Claude login: no API key)."""
+    for c in (shutil.which('claude'), os.path.expanduser('~/.claude/local/claude'), os.path.expanduser('~/.local/bin/claude'),
+              '/opt/homebrew/bin/claude', '/usr/local/bin/claude'):
+        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+            return c
+    return None
+
+
+def ready(p):
+    if p == 'claude_code':
+        return bool(claude_cli())
+    if p == 'anthropic':
+        return bool(load_key('anthropic') or os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('ANTHROPIC_AUTH_TOKEN')
+                    or os.path.isdir(os.path.expanduser('~/.config/anthropic')))
+    env = {'openai': 'OPENAI_API_KEY', 'gemini': 'GEMINI_API_KEY', 'openrouter': 'OPENROUTER_API_KEY'}[p]
+    return bool(load_key(p) or os.environ.get(env))
+
+
+def provider():
+    """The provider to use: the one picked in the app if it's ready, else the first one that is."""
+    c = _cfg().get('provider')
+    if c in PROVIDERS and ready(c):
+        return c
+    return next((p for p in PROVIDERS if ready(p)), None)
+
+
+def status():
+    c = _cfg()
+    return {'provider': provider(), 'chosen': c.get('provider'),
+            'providers': [dict(id=p, name=n, ready=ready(p), needs_key=k, has_key=bool(load_key(p)),
+                               model=(c.get('models') or {}).get(p) or m) for p, (n, m, k) in PROVIDERS.items()],
+            'claude_cli': bool(claude_cli())}
+
+
 def available():
-    """True when a credential is configured (saved key, env vars, or an `ant auth login` profile on disk)."""
-    if load_key() or os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('ANTHROPIC_AUTH_TOKEN'):
-        return True
-    return os.path.isdir(os.path.expanduser('~/.config/anthropic'))
+    return provider() is not None
 
 
-def suggest(catalog, words_src, edl, duration, clips=None):
+# ---------------------------------------------------------------- calling the AI
+
+def _json(text):
+    """The JSON object in a reply (models sometimes wrap it in prose or a code fence)."""
+    text = (text or '').strip()
+    try:
+        return json.loads(text)
+    except Exception:
+        m = re.search(r'\{.*\}', text, re.S)
+        if not m:
+            raise RuntimeError('the AI did not return an edit plan')
+        return json.loads(m.group(0))
+
+
+def _post(url, body, headers):
+    req = urllib.request.Request(url, data=json.dumps(body).encode(), headers={'Content-Type': 'application/json', **headers})
+    try:
+        with urllib.request.urlopen(req, timeout=240) as r:
+            return json.load(r)
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors='replace')[:300]
+        raise RuntimeError(f'{e.code} {detail}')
+
+
+def _call(p, system, user):
+    model = ((_cfg().get('models') or {}).get(p)) or PROVIDERS[p][1]
+    schema_note = '\n\nReply with only one JSON object matching this JSON Schema, no prose:\n' + json.dumps(SCHEMA)
+    if p == 'anthropic':
+        import anthropic
+        key = load_key('anthropic')
+        client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+        kw = dict(betas=['server-side-fallback-2026-07-01'], fallbacks='default') if model == MODEL else {}
+        r = client.beta.messages.create(model=model, max_tokens=16000, system=system,
+                                        output_config={'effort': 'medium', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
+                                        messages=[{'role': 'user', 'content': user}], **kw)
+        if r.stop_reason == 'refusal':
+            raise RuntimeError('Claude declined to suggest an edit for this clip.')
+        return _json(next((b.text for b in r.content if b.type == 'text'), ''))
+    if p == 'claude_code':                       # the user's own Claude login, headless; no tools needed
+        cli = claude_cli()
+        if not cli:
+            raise RuntimeError('Claude Code is not installed on this computer.')
+        args = [cli, '-p', system + schema_note + '\n\n' + user, '--output-format', 'json'] + (['--model', model] if model else [])
+        r = subprocess.run(args, capture_output=True, text=True, timeout=300, cwd=os.path.expanduser('~/.reelfx'))
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout or 'claude failed').strip()[:300])
+        out = json.loads(r.stdout)
+        if out.get('is_error'):
+            raise RuntimeError(str(out.get('result'))[:300])
+        return _json(out.get('result', ''))
+    if p in ('openai', 'openrouter'):
+        key = load_key(p) or os.environ.get('OPENAI_API_KEY' if p == 'openai' else 'OPENROUTER_API_KEY')
+        url = 'https://api.openai.com/v1/chat/completions' if p == 'openai' else 'https://openrouter.ai/api/v1/chat/completions'
+        r = _post(url, {'model': model, 'response_format': {'type': 'json_object'},
+                        'messages': [{'role': 'system', 'content': system + schema_note}, {'role': 'user', 'content': user}]},
+                  {'Authorization': f'Bearer {key}'})
+        return _json(r['choices'][0]['message']['content'])
+    if p == 'gemini':
+        key = load_key('gemini') or os.environ.get('GEMINI_API_KEY')
+        r = _post(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+                  {'systemInstruction': {'parts': [{'text': system + schema_note}]}, 'contents': [{'role': 'user', 'parts': [{'text': user}]}],
+                   'generationConfig': {'responseMimeType': 'application/json'}}, {'x-goog-api-key': key})
+        return _json(r['candidates'][0]['content']['parts'][0]['text'])
+    raise RuntimeError(f'unknown provider {p}')
+
+
+def _clean(out, catalog, edl, duration):
+    """Keep the app consistent whatever the model sends: known ids, valid styles, effects inside the video."""
+    ids = {c['id'] for c in catalog}
+    if out.get('template') not in ids:
+        out['template'] = edl.get('look', {}).get('name') if edl.get('look', {}).get('name') in ids else catalog[0]['id']
+    out['format'] = out.get('format') if out.get('format') in ('9:16', '4:5', '16:9') else '9:16'
+    out['grade'] = out.get('grade') if out.get('grade') in ('auto', 'cinematic', 'clean', 'warm', 'moody', 'film', 'none') else 'auto'
+    out['words'] = [str(w) for w in (out.get('words') or [])][:4]
+    out['captions_style'] = out.get('captions_style') if out.get('captions_style') in TEXT_STYLES + ['none'] else 'bold'
+    fx = []
+    for e in out.get('effects') or []:
+        t = e.get('type')
+        if t not in EFFECTS:
+            continue
+        a, b = max(0.0, float(e.get('t0') or 0)), min(duration, float(e.get('t1') or 0))
+        if b - a < 0.3:
+            continue
+        g = dict(type=t, t0=round(a, 2), t1=round(b, 2))
+        if t == 'text':
+            if e.get('style') not in TEXT_STYLES:
+                continue
+            g['style'] = e['style']
+        if t == 'overlay':
+            if e.get('query') not in OVERLAYS:
+                continue
+            g['query'] = e['query']
+        if t == 'title':
+            if not (e.get('text') or '').strip():
+                continue
+            g['text'] = e['text'].strip()[:40]
+        fx.append(g)
+    out['effects'] = fx if out['template'] == 'custom' else []
+    for k in ('message', 'hook', 'card'):
+        out[k] = out.get(k) or (None if k != 'message' else '')
+    for k in ('captions', 'smart', 'cut'):
+        out[k] = bool(out.get(k, k == 'captions'))
+    out['reasons'] = [str(r) for r in (out.get('reasons') or [])][:6]
+    return out
+
+
+def suggest(catalog, words_src, edl, duration, clips=None, prompt=None, current=None, history=None):
     """-> dict matching SCHEMA. catalog: [{id, name, description}]; words_src: source-time words."""
-    import anthropic
-    key = load_key()
-    client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+    p = provider()
+    if not p:
+        raise RuntimeError('Connect an AI first.')
     transcript = ' '.join(f'[{w["t0"]:.1f}] {w["w"].strip()}' if i % 12 == 0 else w['w'].strip() for i, w in enumerate(words_src))
     brief = {
         'duration_seconds': round(duration, 1),
         'catalog': catalog,
+        'text_styles': TEXT_STYLES, 'overlays': OVERLAYS,
         'editor_brain': {k: edl.get(k) for k in ('hook', 'heroes', 'look', 'words_per_sec')},
         'moments': [{'t': m['t'], 'type': m['type'], 'trigger': m['trigger']} for m in edl.get('moments', [])][:40],
         'best_clips': clips or [],
     }
-    response = client.beta.messages.create(
-        model=MODEL,
-        max_tokens=16000,
-        betas=['server-side-fallback-2026-07-01'],
-        fallbacks='default',
-        system=SYSTEM,
-        output_config={'effort': 'medium', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
-        messages=[{'role': 'user', 'content': f'<brief>\n{json.dumps(brief)}\n</brief>\n<transcript>\n{transcript}\n</transcript>'}],
-    )
-    if response.stop_reason == 'refusal':
-        raise RuntimeError('Claude declined to suggest an edit for this clip.')
-    text = next((b.text for b in response.content if b.type == 'text'), None)
-    if not text:
-        raise RuntimeError(f'No suggestion returned (stop reason: {response.stop_reason}).')
-    out = json.loads(text)
-    ids = {c['id'] for c in catalog}
-    if out.get('template') not in ids:                  # keep the app consistent even if the id is off
-        out['template'] = edl.get('look', {}).get('name') if edl.get('look', {}).get('name') in ids else catalog[0]['id']
+    user = f'<brief>\n{json.dumps(brief)}\n</brief>\n<transcript>\n{transcript}\n</transcript>'
+    if current:
+        user += f'\n<current_edit>\n{json.dumps(current)}\n</current_edit>'
+    if history:
+        user += '\n<earlier_requests>\n' + '\n'.join(f'- {h}' for h in history[-6:]) + '\n</earlier_requests>'
+    user += f'\n<request>\n{prompt.strip() if prompt and prompt.strip() else "(no request: make the best edit)"}\n</request>'
+    out = _clean(_call(p, SYSTEM, user), catalog, edl, duration)
+    out['provider'] = PROVIDERS[p][0]
     return out

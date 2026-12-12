@@ -54,9 +54,21 @@ These run on the **Captions & Effects** template: your full video, no cuts unles
 
 Everything runs on your machine. Projects live in `~/.reelfx/projects`, and template preview clips go in `~/.reelfx/previews/<template>.mp4`.
 
-**✨ Edit with Claude** (optional): Claude reads your transcript and the editor brain's plan, then picks the template, hero words, format, grade, trim and hook. It explains each choice before you export. It uses Claude Opus 5.5 with structured output.
+**AI mode and Manual mode.** The switch at the top changes the whole editor.
+- **✦ AI:** the left panel becomes the AI editor. Type what you want, in your own words: *"make it hype, put AI and MONEY behind my head"*, *"clean captions only, cut the silences"*, *"confetti at the end"*. The AI reads your transcript and the editor brain's plan, then fills in the editor: template, hero words, format, grade, trim, captions and effects on the timeline, with a short reason for each choice. You can change anything, ask for follow-ups (*"remove the confetti"*, *"use Float instead"*), preview and export.
+- **Manual:** the templates gallery and the effects; no AI anywhere.
 
-To connect it, run `ant auth login` once, or set `ANTHROPIC_API_KEY`, or paste a key in the app (saved only to `~/.reelfx/config.json`). Without Claude, every template still works.
+**Connect an AI** (the button in AI mode). Use the one you have:
+
+| Option | What you need |
+|---|---|
+| **Claude (your subscription)** | [Claude Code](https://claude.com/claude-code) installed and signed in with your Pro or Max plan. reelfx runs it on your own login (`claude -p`): no API key, nothing extra to pay |
+| **Claude API key** | a key from console.anthropic.com, or `ant auth login` once, or `ANTHROPIC_API_KEY` |
+| **OpenAI** | a key from platform.openai.com (default model `gpt-5`, change it in the dialog) |
+| **Google Gemini** | a key from aistudio.google.com (default `gemini-2.5-flash`) |
+| **OpenRouter** | a key from openrouter.ai, any model it serves (default `openrouter/auto`) |
+
+Keys are saved only on your computer (`~/.reelfx/config.json`, readable only by you) and sent only to the provider you pick. Without any AI, every template still works in Manual mode.
 
 ## Templates
 
