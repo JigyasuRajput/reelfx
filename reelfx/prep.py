@@ -181,11 +181,18 @@ def render_cam(src, b, assets, info, segs, W, H, cx):
         m, total = cutmap(segs)
         xs = [(to_cut(a, m, total), int(min(max(f * fw - cw / 2, 0), fw - cw)), sh) for a, f, sh in keys]
         # crop x (output time): glides between keyframes of the same shot, jumps at camera cuts
-        expr = str(xs[-1][1])
-        for k in range(len(xs) - 2, -1, -1):
+        pieces = []
+        for k in range(len(xs) - 1):
             (t0, x0, s0), (t1, x1, s1) = xs[k], xs[k + 1]
-            seg = f'{x0}+({x1 - x0})*(t-{t0:.3f})/{max(t1 - t0, 0.01):.3f}' if s0 == s1 else str(x0)
-            expr = f'if(lt(t,{t1:.3f}),{seg},{expr})'
+            pieces.append(f'{x0}+({x1 - x0})*(t-{t0:.3f})/{max(t1 - t0, 0.01):.3f}' if s0 == s1 else str(x0))
+        pieces.append(str(xs[-1][1]))
+
+        def tree(lo, hi):                            # balanced if() tree: ffmpeg's parser rejects ~97 nested if()s (a wide clip over ~48 s)
+            if lo == hi:
+                return pieces[lo]
+            mid = (lo + hi) // 2
+            return f'if(lt(t,{xs[mid + 1][0]:.3f}),{tree(lo, mid)},{tree(mid + 1, hi)})'
+        expr = tree(0, len(pieces) - 1)
         expr = f'trunc(({expr})/2)*2'
         geo = f"crop={cw}:{fh}:'{expr}':0,scale={W}:{H}:flags=lanczos"
         pre = f'scale={fw}:{fh}:flags=lanczos,fps={FPS},setsar=1,format=yuv420p,split[vf][vs];[vs]'
