@@ -20,7 +20,7 @@ Raw podcast clip in, finished vertical edit out. Every clip below was made by re
 
 <table>
 <tr>
-<td align="center"><img src="docs/showcase/hype.webp" width="240" alt="Hype template"><br><b>Hype</b><br><sub>phrase slams, neon tunnel, glitch cuts</sub></td>
+<td align="center"><img src="docs/showcase/float-mkbhd.webp" width="240" alt="Float template"><br><b>Float</b><br><sub>glass frame over a moving gradient, 3D glass words</sub></td>
 <td align="center"><img src="docs/showcase/keynote.webp" width="240" alt="Keynote template"><br><b>Keynote</b><br><sub>product-film edit, 3D word spiral</sub></td>
 <td align="center"><img src="docs/showcase/doodle.webp" width="240" alt="Doodle template"><br><b>Doodle</b><br><sub>marker doodles, moving camera</sub></td>
 </tr>
@@ -31,9 +31,6 @@ Raw podcast clip in, finished vertical edit out. Every clip below was made by re
 </tr>
 <tr>
 <td align="center" colspan="3"><img src="docs/showcase/studio-mkbhd.webp" width="720" alt="Studio template in 16:9"><br><b>Studio</b> (16:9: every template also exports 16:9 and 4:5)<br><sub>giant words behind the head with a camera push, clean subtitles, lower thirds</sub></td>
-</tr>
-<tr>
-<td align="center" colspan="3"><img src="docs/showcase/float-mkbhd.webp" width="240" alt="Float template"><br><b>Float</b> (⚡ fast, no cutout)<br><sub>a glass frame floating over a moving gradient, 3D glass words</sub></td>
 </tr>
 </table>
 
