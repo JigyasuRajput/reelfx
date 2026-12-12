@@ -7,7 +7,7 @@ Everything beyond the [README](../README.md): every template and effect, install
 - [The app (no terminal needed)](#the-app-no-terminal-needed)
 - [Templates](#templates)
 - [3D effects pack](#3d-effects-pack)
-- [Install (macOS, Apple Silicon)](#install-macos-apple-silicon)
+- [Install (macOS and Windows)](#install-macos-and-windows)
 - [Edit with Claude or any AI agent (optional)](#edit-with-claude-or-any-ai-agent-optional)
 - [Make your own template](#make-your-own-template)
 - [How it works](#how-it-works)
@@ -129,7 +129,7 @@ In Claude Code you just say it:
 
 > make my podcast clip go into a warp tunnel on "and that's when it hit me"
 
-## Install (macOS, Apple Silicon)
+## Install (macOS and Windows)
 
 All you need is a laptop. Everything below is free. The one-command way:
 
@@ -138,6 +138,14 @@ curl -fsSL https://raw.githubusercontent.com/igennova/reelfx/main/install.sh | s
 ```
 
 It clones reelfx to `~/reelfx`, installs ffmpeg, whisper-cpp and node with Homebrew if they're missing, sets everything up and downloads a Whisper model (~1.6 GB, once). By hand, it's the steps below.
+
+**Windows**, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex
+```
+
+It clones reelfx to `~\reelfx`, installs Git, Python, Node and FFmpeg with winget if they're missing, downloads whisper.cpp's Windows build into `~\.reelfx\whisper`, makes the Python venv, puts `reelfx` on your PATH (`~\.reelfx\bin`), links the agent skills and downloads a Whisper model. Open a new terminal afterwards so the PATH change applies. `reelfx`, the app and the MCP server work the same as on a Mac.
 
 Requirements: Python 3.10+, Node 18+ (for `npx`), ffmpeg, whisper.cpp with a model, and optionally mflux for world swap.
 
@@ -314,7 +322,7 @@ Skills (one per effect): `skills/reelfx-split`, `reelfx-timeline`, `reelfx-coil`
 - The cutout model (`u2net_human_seg`) is a human segmenter: artwork or posters of people right behind you can be picked up as "you". reelfx keeps only the matte connected to the bottom of the frame and mattes 16:9 sources at full width (much cleaner), but a plain background still gives the best result.
 - When you lean right into the lens there's no room behind your head, so that beat's giant word moves in front of you automatically.
 - **Impact Letters** renders with software WebGL (SwiftShader), because headless Chrome on macOS loses the hardware WebGL context on it. It's slower but identical; reelfx switches automatically.
-- Built and tested on an Apple Silicon Mac. Linux should work with CPU background removal; Windows is untested.
+- Built on an Apple Silicon Mac. Windows is supported and tested on every push (install, transcribe, render) on GitHub's Windows machines; the cutout runs on the CPU there, so Pro templates are slower than on a Mac. Linux should work with CPU background removal but isn't tested yet. World swap's FLUX generation (mflux) is Apple silicon only: on Windows pass your own images with `--bg`.
 
 ## Credits and licences
 

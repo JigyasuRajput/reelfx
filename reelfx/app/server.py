@@ -10,7 +10,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(PKG)
-BIN = os.path.join(ROOT, 'bin', 'reelfx')
+from ..util import SELF
 HOME = os.path.expanduser('~/.reelfx')
 PROJ = os.path.join(HOME, 'projects')
 PREV = os.path.join(HOME, 'previews')
@@ -58,7 +58,7 @@ def input_file(pid):
 def run_job(jid, args, log, out=None, after=None, env=None):
     j = JOBS[jid]
     with open(log, 'w') as lf:
-        p = subprocess.Popen([BIN] + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})))
+        p = subprocess.Popen(SELF + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})))
         j['pid'] = p.pid
         while p.poll() is None:
             time.sleep(0.6)

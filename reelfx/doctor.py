@@ -55,14 +55,18 @@ def main(fix=False):
         import numpy
         check('numpy', True, numpy.__version__)
     except ImportError:
-        check('numpy', False, 'not installed', 'run ./install.sh (creates .venv with numpy)')
-    for tool, hint in [('ffmpeg', 'brew install ffmpeg'), ('ffprobe', 'brew install ffmpeg'),
-                       ('node', 'brew install node  (Node 18+)'), ('npx', 'brew install node'),
-                       ('whisper-cli', 'brew install whisper-cpp')]:
-        p = shutil.which(tool)
-        check(tool, bool(p), ('found' if tool == 'whisper-cli' else _ver([tool, '-version' if tool.startswith('ff') else ('-h' if tool == 'whisper-cli' else '--version')])[:60] or p) if p else 'not found', hint)
+        check('numpy', False, 'not installed', 'run the installer again (it creates .venv with numpy)')
+    from .util import whisper_cli
+    win = os.name == 'nt'
+    hints = ({'ffmpeg': 'winget install Gyan.FFmpeg', 'node': 'winget install OpenJS.NodeJS.LTS', 'whisper-cli': 'run install.ps1 again (it downloads whisper.cpp)'} if win else
+             {'ffmpeg': 'brew install ffmpeg', 'node': 'brew install node  (Node 18+)', 'whisper-cli': 'brew install whisper-cpp'})
+    for t, hint in [('ffmpeg', hints['ffmpeg']), ('ffprobe', hints['ffmpeg']), ('node', hints['node']), ('npx', hints['node'])]:
+        p = shutil.which(t)
+        check(t, bool(p), (_ver([p, '-version' if t.startswith('ff') else '--version'])[:60] or p) if p else 'not found', hint)
+    wc = whisper_cli()
+    check('whisper-cli', bool(wc), wc or 'not found', hints['whisper-cli'] + ', or set REELFX_WHISPER_CLI')
     if shutil.which('node'):
-        v = _ver(['node', '--version']).lstrip('v')
+        v = _ver([shutil.which('node'), '--version']).lstrip('v')
         major = int(v.split('.')[0]) if v[:1].isdigit() else 0
         if major and major < 18:
             check('node version', False, v, 'Node 18+ needed for HyperFrames')
@@ -75,10 +79,10 @@ def main(fix=False):
 
     from .util import HF
     if shutil.which('npx'):
-        v = _ver(['npx', '--yes', HF, '--version'])
+        v = _ver([shutil.which('npx'), '--yes', HF, '--version'])
         check('hyperframes', bool(v), f'{HF} {v}'.strip(), 'needs network the first time: npx --yes ' + HF + ' --version')
 
-    pose = os.path.exists(os.path.expanduser('~/.reelfx/pose/bin/python')) and os.path.exists(os.path.expanduser('~/.reelfx/pose_landmarker_lite.task'))
+    pose = os.path.exists(os.path.expanduser('~/.reelfx/pose/Scripts/python.exe' if win else '~/.reelfx/pose/bin/python')) and os.path.exists(os.path.expanduser('~/.reelfx/pose_landmarker_lite.task'))
     check('pose tracker', pose, 'ready' if pose else 'not set up (only for fx xray)',
           'python3.12 -m venv ~/.reelfx/pose && ~/.reelfx/pose/bin/pip install mediapipe && curl -L -o ~/.reelfx/pose_landmarker_lite.task '
           'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task', optional=True)
@@ -87,9 +91,10 @@ def main(fix=False):
     check('asset library', True, f'{n} assets ({len(library.dirs())} folders)' + ('' if library.dirs() else ' - add yours: reelfx library add DIR'))
     for k, what in (('FREESOUND_API_KEY', 'fetch SFX'), ('PIXABAY_API_KEY', 'fetch VFX overlays')):
         check(k.lower().replace('_api_key', ' key'), bool(os.environ.get(k)), 'set' if os.environ.get(k) else f'not set (only to {what})',
-              f'free key, then export {k}=...', optional=True)
+              f'free key, then ' + (f'setx {k} ...' if win else f'export {k}=...'), optional=True)
     flux = shutil.which('mflux-generate') or os.path.exists(os.path.expanduser('~/.venvs/flux/bin/mflux-generate'))
-    check('mflux', flux, 'found' if flux else 'not found (only for worldswap --prompt)', 'pip install mflux', optional=True)
+    if not win:                                   # mflux runs on Apple silicon only; on Windows pass your own images (--bg)
+        check('mflux', flux, 'found' if flux else 'not found (only for worldswap --prompt)', 'pip install mflux', optional=True)
     gain = os.environ.get('REELFX_SFX', '0.4 (default)')
     rows.append(f'   {"sfx gain":<14} {gain}')
 

@@ -4,7 +4,7 @@ Every step caches its output in <work>/build so re-running a look (or trying a n
 All times after cutting are in OUTPUT seconds (the cut timeline)."""
 import re
 import json, math, os, re, subprocess, wave, array
-from .util import FPS, log, run, npx_hf, probe, whisper_model, fresh
+from .util import FPS, log, run, npx_hf, probe, whisper_model, whisper_cli, fresh
 
 PRE, POST, MAXGAP = 0.08, 0.14, 0.32   # padding kept around speech; gaps longer than MAXGAP are cut
 FORMATS = {'9:16': (1080, 1920), '16:9': (1920, 1080), '4:5': (1080, 1350)}
@@ -24,7 +24,10 @@ def transcribe(src, b):
             shutil.copy(cache, out)
             log('transcript reused from cache')
             return json.load(open(out))
-        run(['whisper-cli', '-m', whisper_model(), '-f', wav, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np'],
+        wc = whisper_cli()
+        if not wc:
+            raise SystemExit('reelfx: whisper.cpp (whisper-cli) not found. Run reelfx doctor for the fix.')
+        run([wc, '-m', whisper_model(), '-f', wav, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np'],
             heavy=True, stdout=subprocess.DEVNULL)
         raw = json.load(open(f'{b}/whisper.json'))['transcription']
         words = []

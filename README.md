@@ -38,17 +38,25 @@ Raw podcast clip in, finished vertical edit out. Every clip below was made by re
 
 ## Install: one command
 
+**macOS**, in Terminal:
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/igennova/reelfx/main/install.sh | sh
 ```
 
-Then start the editor:
+**Windows**, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex
+```
+
+Then start the editor (on Windows, in a new terminal):
 
 ```bash
 reelfx app
 ```
 
-<sub>macOS on Apple Silicon. It installs what's missing (ffmpeg, whisper.cpp, Node) with Homebrew and downloads a Whisper model once (~1.6 GB). Details: [install by hand](docs/GUIDE.md#install-macos-apple-silicon).</sub>
+<sub>It installs what's missing (FFmpeg, whisper.cpp, Node; on Windows also Git and Python) with Homebrew or winget, and downloads a Whisper model once (~1.6 GB). Windows support is new: tell us what breaks. Details: [install by hand](docs/GUIDE.md#install-macos-and-windows).</sub>
 
 ## Three ways to edit
 
@@ -98,7 +106,7 @@ Each template is one Python file that writes HTML + GSAP, rendered with [HyperFr
 
 Issues and pull requests are welcome: new templates, bug reports with the clip that broke it, Windows and Linux fixes, faster renders. Please only share footage you have the right to use.
 
-**Next up:** Windows and Linux, faster 3D renders, more templates.
+**Next up:** Linux, faster 3D renders, more templates.
 
 ## More
 

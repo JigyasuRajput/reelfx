@@ -4,6 +4,30 @@ import json, os, shlex, shutil, subprocess, sys
 PKG = os.path.dirname(os.path.abspath(__file__))
 HF = os.environ.get('REELFX_HYPERFRAMES', 'hyperframes@0.9.46')   # pinned HyperFrames CLI (npx)
 FPS = 30
+WIN = os.name == 'nt'
+ROOT = os.path.dirname(PKG)
+# reelfx itself as a command (the app, MCP server and preview builder run it); works the same on macOS, Linux and Windows
+SELF = [sys.executable] + (['-X', 'utf8'] if WIN else []) + ['-m', 'reelfx.cli']
+
+
+def tool(name):
+    """A program's full path (on Windows `npx` is npx.cmd and `ffmpeg` is ffmpeg.exe), or the bare name."""
+    return shutil.which(name) or name
+
+
+def whisper_cli():
+    """whisper.cpp's command-line program: $REELFX_WHISPER_CLI, on PATH, or where install.ps1 puts it on Windows."""
+    if os.environ.get('REELFX_WHISPER_CLI'):
+        return os.path.expanduser(os.environ['REELFX_WHISPER_CLI'])
+    for n in ('whisper-cli', 'whisper-cpp', 'whisper'):
+        if shutil.which(n):
+            return shutil.which(n)
+    home = os.path.expanduser('~/.reelfx/whisper')
+    for dp, _, fs in os.walk(home) if os.path.isdir(home) else []:
+        for f in ('whisper-cli.exe', 'whisper-cli', 'main.exe'):
+            if f in fs:
+                return os.path.join(dp, f)
+    return None
 
 
 def log(*a):
@@ -16,7 +40,9 @@ def run(cmd, heavy=False, quiet=False, **kw):
         cmd = shlex.split(os.environ['REELFX_LOCK']) + list(cmd)
     if not quiet:
         log('$', ' '.join(shlex.quote(str(c)) for c in cmd)[:300])
-    return subprocess.run([str(c) for c in cmd], check=True, **kw)
+    cmd = [str(c) for c in cmd]
+    cmd[0] = tool(cmd[0])
+    return subprocess.run(cmd, check=True, **kw)
 
 
 def npx_hf(*args, heavy=False, **kw):

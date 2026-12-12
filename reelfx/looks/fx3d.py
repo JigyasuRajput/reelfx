@@ -71,7 +71,7 @@ def pose_track(cam, b):
     out = f'{b}/pose.json'
     if os.path.exists(out) and os.path.getmtime(out) >= os.path.getmtime(cam):
         return json.load(open(out))
-    py = os.path.expanduser(os.environ.get('REELFX_POSE_PY', '~/.reelfx/pose/bin/python'))
+    py = os.path.expanduser(os.environ.get('REELFX_POSE_PY', '~/.reelfx/pose/Scripts/python.exe' if os.name == 'nt' else '~/.reelfx/pose/bin/python'))
     if not os.path.exists(py):
         raise SystemExit('reelfx xray needs pose tracking: python3.12 -m venv ~/.reelfx/pose && ~/.reelfx/pose/bin/pip install mediapipe '
                          '&& curl -L -o ~/.reelfx/pose_landmarker_lite.task https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task')

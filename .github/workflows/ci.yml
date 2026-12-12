@@ -1,0 +1,100 @@
+# Installs reelfx from scratch on Windows and macOS and renders real edits of a short talking clip.
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}   # the installer's GitHub API call (whisper.cpp download) without rate limits
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: FFmpeg
+        run: choco install ffmpeg -y --no-progress
+      - name: Small Whisper model (the installer would download the 1.6 GB one)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force "$HOME\.cache\whisper" | Out-Null
+          Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin -OutFile "$HOME\.cache\whisper\ggml-tiny.en.bin"
+          "REELFX_WHISPER_MODEL=$HOME\.cache\whisper\ggml-tiny.en.bin" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: install.ps1
+        shell: pwsh
+        run: ./install.ps1
+      - name: Talking test clip (Windows speech voice over a test pattern)
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$PWD\speech.wav")
+          $s.Speak('Making videos is hard. Editing takes hours, every single week. This tool edits your talking videos for free, right on your own computer. No subscription, and no token limit.')
+          $s.Dispose()
+          ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i speech.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4
+      - name: doctor
+        shell: cmd
+        run: bin\reelfx.cmd doctor
+      - name: Float (fast template)
+        shell: cmd
+        run: bin\reelfx.cmd float clip.mp4 --draft -o float.mp4
+      - name: Captions & Effects
+        shell: cmd
+        run: bin\reelfx.cmd custom clip.mp4 --captions-style pop --draft -o custom.mp4
+      - name: Studio (cutout and words behind the head)
+        continue-on-error: true
+        shell: cmd
+        run: bin\reelfx.cmd studio clip.mp4 --draft -o studio.mp4
+      - name: The app answers
+        shell: pwsh
+        run: |
+          $p = Start-Process -PassThru -NoNewWindow -FilePath "bin\reelfx.cmd" -ArgumentList 'app', '--no-browser', '--port', '8765'
+          Start-Sleep 8
+          $t = Invoke-RestMethod http://127.0.0.1:8765/api/templates
+          Write-Host "$($t.Count) templates"
+          if ($t.Count -lt 10) { throw 'the app did not list its templates' }
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-renders
+          path: '*.mp4'
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '20' }
+      - name: Tools
+        run: brew install ffmpeg whisper-cpp
+      - name: Small Whisper model
+        run: |
+          mkdir -p ~/.cache/whisper
+          curl -sL -o ~/.cache/whisper/ggml-tiny.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+          echo "REELFX_WHISPER_MODEL=$HOME/.cache/whisper/ggml-tiny.en.bin" >> $GITHUB_ENV
+      - name: install.sh
+        run: ./install.sh
+      - name: Talking test clip
+        run: |
+          say -o speech.aiff "Making videos is hard. Editing takes hours, every single week. This tool edits your talking videos for free, right on your own computer. No subscription, and no token limit."
+          ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i speech.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4
+      - name: doctor
+        run: bin/reelfx doctor
+      - name: Float (fast template)
+        run: bin/reelfx float clip.mp4 --draft -o float.mp4
+      - name: Captions & Effects
+        run: bin/reelfx custom clip.mp4 --captions-style pop --draft -o custom.mp4
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos-renders
+          path: '*.mp4'

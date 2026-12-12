@@ -44,6 +44,10 @@ def smart_cues(r, a, work):
 
 
 def main(argv=None):
+    if os.name == 'nt' and not sys.flags.utf8_mode:      # Windows: files and the console default to a legacy code page
+        import subprocess as _sp
+        sys.exit(_sp.call([sys.executable, '-X', 'utf8', '-m', 'reelfx.cli', *(sys.argv[1:] if argv is None else argv)],
+                          env=dict(os.environ, PYTHONPATH=os.pathsep.join(filter(None, [os.path.dirname(os.path.dirname(os.path.abspath(__file__))), os.environ.get('PYTHONPATH')])))))
     ap = argparse.ArgumentParser(prog='reelfx', description='Free, local, one-command reel effects (HyperFrames + Whisper).')
     sub = ap.add_subparsers(dest='cmd', required=True)
 

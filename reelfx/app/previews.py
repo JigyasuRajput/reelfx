@@ -6,6 +6,7 @@ rendered on one sample clip and cut into short looping clips (~/.reelfx/previews
 Renders three sampler videos with the Custom template (effects back to back), then cuts each effect's window."""
 import json, os, subprocess, sys
 from ..looks.textfx import STYLES
+from ..util import SELF
 
 OUT = os.path.expanduser('~/.reelfx/previews/fx')
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -45,8 +46,8 @@ def build(video):
         json.dump(dict(captions=base, segments=segs), open(ef, 'w'))
         out = os.path.join(work, f'{name}.mp4')
         print(f'[previews] rendering {name} ({n} effects)', flush=True)
-        subprocess.run([os.path.join(ROOT, 'bin', 'reelfx'), 'custom', video, '--work', os.path.join(work, name), '--end', f'{end:.2f}',
-                        '--edits', ef, '-o', out, '--draft'], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(SELF + ['custom', video, '--work', os.path.join(work, name), '--end', f'{end:.2f}',
+                        '--edits', ef, '-o', out, '--draft'], check=True, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         for kind, val, a, b in wins:
             key = f'{"text_" + val if kind == "text" else "overlay_" + val.replace(" ", "-") if kind == "overlay" else kind}'
             subprocess.run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{a + 0.05:.2f}', '-t', f'{b - a - 0.1:.2f}', '-i', out, '-an',

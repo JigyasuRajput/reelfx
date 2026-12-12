@@ -1,6 +1,6 @@
 """Write a HyperFrames project around a generated index.html, then check / snapshot / render it."""
 import json, os, shutil, subprocess
-from .util import PKG, HF, log, npx_hf
+from .util import PKG, HF, log, npx_hf, tool
 
 GSAP = 'https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js'
 
@@ -20,7 +20,7 @@ def write(work, index_html, name):
 
 
 def check(work):
-    r = subprocess.run(['npx', '--yes', HF, 'check', work], capture_output=True, text=True)
+    r = subprocess.run([tool('npx'), '--yes', HF, 'check', work], capture_output=True, text=True)
     tail = (r.stdout + r.stderr).strip().splitlines()[-12:]
     log('check:\n  ' + '\n  '.join(tail))
     return r.returncode == 0

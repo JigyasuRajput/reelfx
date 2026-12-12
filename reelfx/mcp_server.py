@@ -11,7 +11,7 @@ from mcp.server.mcpserver import MCPServer, Image
 
 PKG = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(PKG)
-BIN = os.path.join(ROOT, 'bin', 'reelfx')
+from .util import SELF
 HOME = os.path.expanduser('~/.reelfx/mcp')
 JOBS = {}
 
@@ -47,7 +47,7 @@ def _video(path):
 
 
 def _run(args, timeout=3600):
-    r = subprocess.run([BIN] + args, capture_output=True, text=True, timeout=timeout, cwd=ROOT)
+    r = subprocess.run(SELF + args, capture_output=True, text=True, timeout=timeout, cwd=ROOT)
     if r.returncode != 0:
         tail = (r.stderr or r.stdout)[-1500:]
         err = next((l for l in reversed(tail.splitlines()) if 'reelfx:' in l or 'Error' in l), tail.splitlines()[-1] if tail else 'failed')
