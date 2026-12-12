@@ -1,6 +1,6 @@
 ---
 name: reelfx-studio
-description: reelfx "Studio" look - premium tech-creator editing (the polished YouTube/Instagram reviewer style) - wide geometric type (Unbounded), clean lowercase subtitles that brighten word by word, a giant word BEHIND the speaker's head with a small kicker line above it, red-bar lower thirds for specs and numbers, big centred question headings that blur in letter by letter, side callouts beside the head, an "Ask me a question" story sticker, natural colour (no grade), the room swapping to an animated grid set (dark grid wall or perspective grid floor) in quiet stretches, and jump-cut punch-ins. Use when the user wants "professional / premium / cinematic creator editing", tech reviews, "here's what I use" videos, or names reelfx studio.
+description: reelfx "Studio" look - premium tech-creator editing (the polished YouTube/Instagram reviewer style) - wide geometric type (Unbounded), clean lowercase subtitles that brighten word by word, a giant word BEHIND the speaker's head with a small kicker line above it, red-bar lower thirds for specs and numbers, big centred question headings that blur in letter by letter, side callouts beside the head, an "Ask me a question" story sticker, natural colour (no grade), and jump-cut punch-ins (for grid sets behind the speaker, use the Grid template). Use when the user wants "professional / premium / cinematic creator editing", tech reviews, "here's what I use" videos, or names reelfx studio.
 ---
 
 # reelfx studio

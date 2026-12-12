@@ -30,7 +30,10 @@ Raw podcast clip in, finished vertical edit out. Every clip below was made by re
 <td align="center"><img src="docs/showcase/grid-mkbhd.webp" width="240" alt="Grid template"><br><b>Grid</b><br><sub>the room swaps to animated grid sets</sub></td>
 </tr>
 <tr>
-<td align="center" colspan="3"><img src="docs/showcase/studio-mkbhd-sets.webp" width="720" alt="Studio template in 16:9"><br><b>Studio</b> (16:9: every template also exports 16:9 and 4:5)<br><sub>giant words behind the head with a camera push, the room swapping to grid sets, clean subtitles, lower thirds</sub></td>
+<td align="center" colspan="3"><img src="docs/showcase/studio-mkbhd.webp" width="720" alt="Studio template in 16:9"><br><b>Studio</b> (16:9: every template also exports 16:9 and 4:5)<br><sub>giant words behind the head with a camera push, clean subtitles, lower thirds</sub></td>
+</tr>
+<tr>
+<td align="center" colspan="3"><img src="docs/showcase/float-mkbhd.webp" width="240" alt="Float template"><br><b>Float</b> (⚡ fast, no cutout)<br><sub>a glass frame floating over a moving gradient, 3D glass words</sub></td>
 </tr>
 </table>
 
@@ -58,7 +61,7 @@ Drop a video, pick a template on the left, drag effects from the right onto the 
 **2. One command.**
 
 ```bash
-reelfx hype my-clip.mp4        # or studio, grid, keynote, doodle, glass, papercut, creator…
+reelfx hype my-clip.mp4        # or studio, grid, float, keynote, doodle, glass, papercut, creator…
 ```
 
 **3. With your AI agent.** In Claude Code, Cursor or any agent that speaks MCP, just say:
@@ -74,12 +77,13 @@ A template is the whole edit in one go. Effects (text styles, overlays, zooms) g
 | Template | Look | Speed |
 |---|---|---|
 | **Hype** | phrase slams, neon tunnel, glitch cuts | Pro |
-| **Studio** | giant words behind your head, camera push, grid sets, lower thirds | Pro |
+| **Studio** | giant words behind your head, camera push, lower thirds, question headings | Pro |
 | **Grid** | the room swaps to animated grid sets behind you | Pro |
 | **Keynote** | product-film edit, 3D word spiral, letterbox | Pro |
 | **Doodle** | marker doodles drawn around you, moving camera | Pro |
 | **Glass** | frosted glass panes, shatter transition | Pro |
 | **Paper Cut** | paper collage, scissor cuts, ransom letters | Pro |
+| **Float** | your clip in a glass frame floating over a moving gradient, 3D glass words | ⚡ Fast |
 | **Creator** | outlined captions, white-box hero words, emoji | ⚡ Fast |
 | **Signature** | Anton captions, red title cards | ⚡ Fast |
 | **Story** | floating card, typed captions, receipts | ⚡ Fast |

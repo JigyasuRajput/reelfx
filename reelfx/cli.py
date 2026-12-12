@@ -135,6 +135,10 @@ def main(argv=None):
     so.add_argument('--palette', choices=['royal', 'sunset', 'mint', 'mono'], help='background colours (default: picked to contrast the footage)')
     so.add_argument('--no-captions', action='store_true')
 
+    fl = sub.add_parser('float', help='your clip in a glass frame that floats and moves in 3D over a living colour gradient, 3D glass words (fast, no cutout)'); common(fl)
+    fl.add_argument('--words', help='hero words for the 3D glass titles, comma-separated (default: picked by the editor brain)')
+    fl.add_argument('--no-captions', action='store_true')
+
     cu = sub.add_parser('custom', help='your full video + caption style + effects on the whole video or on time ranges (edits.json)'); common(cu)
     cu.add_argument('--edits', help='edits JSON file (see reelfx/looks/compose.py); default: captions only')
     cu.add_argument('--captions-style', default='bold', help='caption style when no --edits: ' + ' | '.join(['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'neon', 'pop', 'none']))
@@ -287,6 +291,20 @@ def main(argv=None):
         if look_grade and look_grade != 'none':
             from . import grade
             grade.apply(work, look_grade)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'float':                         # the clip sits in a glass frame; no cutout needed
+        r = prep.prepare(a.input, work, 'source', cut=not a.no_cut, cut_person=False, start=a.start, end=a.end, smart=a.smart)
+        r['W'], r['H'] = prep.FORMATS[a.format if a.format != 'source' else '9:16']
+        from .looks import floatcard
+        times = floatcard.build(r, replan=a.replan, captions=not a.no_captions,
+                                words=[w.strip() for w in a.words.split(',')] if a.words else None)
+        smart_cues(r, a, work)
         project.check(work)
         log('snapshots ->', project.snapshot(work, times))
         if not a.no_render:

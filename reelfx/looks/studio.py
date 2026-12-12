@@ -8,8 +8,8 @@ Every hero moment becomes one designed element, chosen by what is being said:
                               long words or ones right after another go beside the head as a callout. Gaps over ~7 s get filled
                               ("used my / MAC"), or a two-line callout beside the head ("Color / Accuracy")
   --card "TEXT" (or a viewer-question hook) -> an "Ask me a question" story sticker pops in
-  quiet stretches (3.8 s+ with no big word) -> the room swaps to a grid set (dark grid wall / perspective grid floor) behind
-                              the speaker, opened and closed with a circle wipe from the face; skipped on B-roll (no person in the cutout)
+  grid mode only (`reelfx grid`): the room swaps to a grid set (dark grid wall / perspective grid floor) behind the speaker
+                              in ~4 s beats, opened and closed with a circle wipe from the face; skipped on B-roll
 
 Plan (editable): <work>/build/plan_studio.json - "elements" (type, t0, t1, text, kicker, sub, side), "zoom" (punch-ins).
 Delete it or pass --replan to regenerate."""
@@ -136,7 +136,7 @@ def plan(tl, dur, trk, W, words=None, card=None, grid=False):
         a = next((x for x in S[1:3] if free(x[0]['t0'], x[0]['t0'] + 2.6)), S[0])[0]['t0'] if len(S) > 1 else 0.3
         els.append(dict(type='card', t0=round(a, 3), t1=round(min(a + 2.8, dur), 3), text=card))
     els.sort(key=lambda e: e['t0'])
-    # empty stretches (no big word, heading or sticker) -> the room swaps to an animated grid set for a few seconds
+    # Grid template only: the room swaps to an animated grid set (Studio itself keeps the real room)
     big = sorted((e['t0'], e['t1']) for e in els if e['type'] in ('behind', 'heading', 'card'))
     marks = [(-1.0, 0.6)] + big + [(dur, dur + 1)]
     sets = []
@@ -153,11 +153,6 @@ def plan(tl, dur, trk, W, words=None, card=None, grid=False):
             a, b = bt[0]['t0'] - 0.15, min(bt[-1]['t1'] + 0.2, dur - 0.1)
             if n % 2 == 1 and b - a >= 1.8:
                 sets.append(dict(type='set', t0=round(max(a, 0.3), 3), t1=round(min(b, a + 6.5), 3), look=('wall', 'floor')[len(sets) % 2]))
-    else:
-        for (_, a), (b, _) in zip(marks, marks[1:]):
-            if b - a >= 3.8 and len(sets) < max(1, round(dur / 9)):
-                t0 = round(a + 0.5, 3)
-                sets.append(dict(type='set', t0=t0, t1=round(t0 + min(3.4, b - a - 0.9), 3), look=('wall', 'floor')[len(sets) % 2]))
     els = sorted(els + sets, key=lambda e: e['t0'])
     # jump-cut punch-ins: alternate framing on sentence starts (wide / close), like a two-camera shoot
     zoom, z = [], 1.0
