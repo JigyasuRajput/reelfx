@@ -68,6 +68,7 @@ def refine(words, db, hop=0.01):
         while i < lim and i < len(db) and db[i] < thr:
             i += 1
         w['t0'] = round(max(i * hop, words[k - 1]['t0'] + 0.04) if k else i * hop, 3)
+        w['t1'] = round(max(w['t1'], w['t0'] + 0.05), 3)   # a start pushed past its own end would drop the word from the captions
         span = db[int(w['t0'] / hop):max(int(w['t1'] / hop), int(w['t0'] / hop) + 1)]
         w['db'] = round(max(span) if span else -60, 1)
 
