@@ -553,28 +553,39 @@ function drawLive() {
   const inner = (st === 'boxed' || st === 'colorbox') ? `<span class="ln">${ws}</span>` : ws;
   live.innerHTML = `<div class="lc ${st} b${gi % 4}" style="top:${(TOPS[st] || .72) * 100}%">${inner}</div>`;
 }
-const OVL = {}; let lastT = 0;
+const OVL = {}; let lastT = 0; const FIRED = new Set();
 function libItem(key, kind) { return (LIB[kind] || []).find(i => i.key === key); }
-function drawFx() {                                // VFX overlays and sound effects you dropped play right away on the video
+function vfxFor(g) {                               // a library pick, or a built-in overlay by name ("confetti") from your VFX library
+  if (g.lib) return libItem(g.lib, 'vfx');
+  const q = (g.query || '').toLowerCase().split(/\s+/).filter(Boolean); if (!q.length) return null;
+  return (LIB.vfx || []).find(i => q.every(w => (i.name + ' ' + i.folder).toLowerCase().includes(w))) || (LIB.vfx || []).find(i => i.name.toLowerCase().includes(q[0]));
+}
+function drawFx() {                                // VFX overlays and sound effects play right away on your video
   const v = $('srcVid'); if (!v || !S.project) return;
   const t = v.currentTime, playing = !v.paused && $('frame').style.display !== 'none', want = new Set();
-  S.segs.forEach(g => {
-    if (g.type === 'overlay' && g.lib && t >= g.t0 && t < g.t1) {
-      const it = libItem(g.lib, 'vfx'); if (!it) return;
-      const id = g.lib + '@' + g.t0.toFixed(2); want.add(id);
+  if (t < lastT - 0.2 || t > lastT + 0.6) FIRED.clear();     // you jumped: sounds ahead can fire again
+  S.segs.forEach((g, i) => {
+    if (g.type === 'overlay' && t >= g.t0 && t < g.t1) {
+      const it = vfxFor(g); if (!it) return;
+      const id = (g.lib || g.query) + '@' + g.t0.toFixed(2); want.add(id);
       let el = OVL[id];
       if (!el) { el = OVL[id] = document.createElement('video'); el.src = it.url; el.muted = true; el.playsInline = true;
         el.className = 'ovl' + ((it.blend === 'alpha' || /\.webm/i.test(it.url)) ? ' alpha' : ''); $('frame').insertBefore(el, $('live')); }
       if (Math.abs(el.currentTime - (t - g.t0)) > 0.3) el.currentTime = t - g.t0;
       if (playing && el.paused) el.play().catch(() => {}); if (!playing && !el.paused) el.pause();
     }
-    if (g.type === 'sfx' && g.lib && playing && lastT < g.t0 && t >= g.t0 && t - g.t0 < 0.35) {
-      const it = libItem(g.lib, 'sfx'); if (it) { const a = new Audio(it.url); a.volume = 0.45; a.play().catch(() => {}); }
+    if (g.type === 'sfx' && g.lib) {
+      const id = i + '@' + g.t0;
+      if (playing && t >= g.t0 - 0.02 && t < g.t0 + 0.4 && !FIRED.has(id)) {
+        FIRED.add(id); const it = libItem(g.lib, 'sfx'); if (it) { const a = new Audio(it.url); a.volume = 0.8; a.play().catch(() => {}); }
+      }
+      if (t < g.t0 - 0.05) FIRED.delete(id);
     }
   });
   Object.keys(OVL).forEach(id => { if (!want.has(id)) { OVL[id].remove(); delete OVL[id]; } });
   lastT = t;
 }
+loadLib('sfx'); loadLib('vfx');                    // so dropped sounds and overlays can play at once
 (function tick() { drawLive(); drawFx(); requestAnimationFrame(tick); })();
 async function previewVideo() {                    // the live edit: built in the background as you change things, played right here
   if (!S.project || !S.tpl) return;
@@ -605,7 +616,14 @@ async function liveTick() {
       if (j.status === 'running') { liveLabel(`${j.stage || 'Building'} ${j.progress || 0}%`, true); continue; }
       if (j.status === 'done') {
         S.liveSig = sig; S.liveReady = true; $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
-        if (first || S.liveShow) { showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0); }
+        if (first || S.liveShow || S.focusT != null) {
+          showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0);
+          const ft = S.focusT; S.focusT = null;
+          if (ft != null) (async () => {             // once the player has the new page: play from just before your effect
+            const p = $('hfp'); for (let n = 0; n < 40 && !p.ready; n++) await new Promise(r => setTimeout(r, 200));
+            await new Promise(r => setTimeout(r, 250)); try { p.seek(Math.max(0, ft - 0.6)); p.play(); } catch (e) {}
+          })();
+        }
       } else { liveLabel('Preview ⚠', false); setStage('⚠ Preview: ' + (j.error || (j.tail || '').split('\n').slice(-2).join(' ') || 'failed'), 0); S.liveSig = sig; }
       break;
     }
@@ -642,7 +660,7 @@ function addText(style) {
 }
 function addTitle() { const v = $('titleIn').value.trim(); if (!v || !S.project) return; addSeg({type:'title', text:v, label:'“' + v + '”'}, S.sel || [0, Math.min(2.5, dur())]); $('titleIn').value = ''; }
 function addSeg(seg, r) { if (!S.project) return; useCustom(); const [a, b] = r || range();
-  S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; renderSegs(); drawTl(); }
+  S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; S.focusT = +a; renderSegs(); drawTl(); }
 function delSeg(i) { S.segs.splice(i, 1); S.act = null; renderSegs(); drawTl(); }
 function renderSegs() {
   $('seglist').innerHTML = S.segs.map((g, i) => `<div class="it"><i style="background:${COL[g.type]}"></i><span><b>${g.label}</b> · ${g.t0.toFixed(1)}–${g.t1.toFixed(1)}s</span><button onclick="delSeg(${i})">✕</button></div>`).join('')
@@ -695,7 +713,7 @@ function clearSel() { S.sel = null; drawTl(); }
     if (down === null) return; const t = at(e); S.sel = [Math.min(down, t), Math.max(down, t)]; drawTl();
   });
   window.addEventListener('mouseup', e => {
-    if (ed) { if (!ed.moved) { $('srcVid').currentTime = S.segs[ed.i].t0 + 0.05; showVid('src'); } ed = null; drawTl(); return; }
+    if (ed) { if (!ed.moved) { $('srcVid').currentTime = S.segs[ed.i].t0 + 0.05; showVid('src'); } else S.focusT = S.segs[ed.i].t0; ed = null; drawTl(); return; }
     if (down === null) return; const t = at(e);
     if (Math.abs(t - down) < 0.15) { S.sel = null; $('srcVid').currentTime = t; showVid('src'); } down = null; drawTl(); });
   // drag an effect card onto the timeline: it lands where you release (or fills the selected part if released inside it)

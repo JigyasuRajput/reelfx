@@ -125,7 +125,7 @@ def build(r, edits, captions=True):
         elif s['type'] == 'sfx':                          # a sound picked from your library in the app
             it = LIB().get(s.get('lib'))
             if it and it['kind'] == 'sfx':
-                lib_sfx.append(dict(t=a, path=it['path'], len=min(z - a, 6), vol=float(s.get('vol', 0.4))))
+                lib_sfx.append(dict(t=a, path=it['path'], len=min(z - a, 6), vol=float(s.get('vol', 1.0))))   # you picked it: full effect level (REELFX_SFX)
         elif s['type'] == 'overlay' and s.get('lib'):        # a VFX clip picked from your library in the app
             it = LIB().get(s['lib'])
             if it and it['kind'] == 'vfx':

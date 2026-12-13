@@ -243,6 +243,13 @@ class H(BaseHTTPRequestHandler):
                 path = os.path.realpath(os.path.join(d, *parts[1:]))
                 if not path.startswith(os.path.realpath(d) + os.sep):
                     return self.send_json({'error': 'forbidden'}, 403)
+                if path.endswith('index.html') and 'live' in parse_qs(u.query) and os.path.isfile(path):
+                    # live preview: load HyperFrames' runtime in the page, so the player shows every clip (captions, overlays,
+                    # video) at its own time and plays the sound, exactly as the render does
+                    page = open(path, encoding='utf-8').read().replace('<head>', '<head>\n    <script src="/player/runtime.js"></script>', 1)
+                    b = page.encode('utf-8')
+                    self.send_response(200); self.send_header('Content-Type', 'text/html; charset=utf-8'); self.send_header('Cache-Control', 'no-store')
+                    self.send_header('Content-Length', str(len(b))); self.end_headers(); self.wfile.write(b); return
                 return self.send_file(path)
             if p.startswith('/api/job/'):
                 j = JOBS.get(p.rsplit('/', 1)[1])
@@ -340,7 +347,7 @@ class H(BaseHTTPRequestHandler):
                 if live:
                     wrel = os.path.relpath(work, project_dir(pid)).replace(os.sep, '/')
                     return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'},
-                                                          after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?v={int(time.time() * 1000)}', live=True))})
+                                                          after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?live=1&v={int(time.time() * 1000)}', live=True))})
                 def after(work=work):
                     snaps = sorted(f for f in os.listdir(os.path.join(work, 'snapshots')) if f.endswith('.png')) if os.path.isdir(os.path.join(work, 'snapshots')) else []
                     return dict(video=f'/files/{pid}/{rel}', preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])
