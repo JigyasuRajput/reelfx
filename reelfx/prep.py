@@ -261,7 +261,7 @@ def align(cam, raw, out, W, H, geo):
     sw, sh = (68, 120) if pi['h'] > pi['w'] else (120, 68)
 
     def dec(pre, f):
-        r = subprocess.run(['ffmpeg', '-v', 'error'] + pre + ['-i', f, '-vsync', 'passthrough', '-vf', f'scale={sw}:{sh},format=rgba',
+        r = subprocess.run(['ffmpeg', '-v', 'error'] + pre + ['-i', f, '-fps_mode', 'passthrough', '-vf', f'scale={sw}:{sh},format=rgba',
                             '-f', 'rawvideo', '-'], capture_output=True).stdout
         return np.frombuffer(r, np.uint8).reshape(-1, sh, sw, 4)
     camf, cutf = dec([], cam), dec(['-c:v', 'libvpx-vp9'], raw)
@@ -280,7 +280,7 @@ def align(cam, raw, out, W, H, geo):
     src = [min(i + o, len(cutf) - 1) for i, o in enumerate(sm)]
     log(f'cutout alignment: {len(camf)} cam frames, {len(cutf)} matte frames, max offset {int(sm.max()) if len(sm) else 0}')
     fs = W * H * 4
-    d = subprocess.Popen(['ffmpeg', '-v', 'error', '-c:v', 'libvpx-vp9', '-i', raw, '-vsync', 'passthrough', '-vf', geo,
+    d = subprocess.Popen(['ffmpeg', '-v', 'error', '-c:v', 'libvpx-vp9', '-i', raw, '-fps_mode', 'passthrough', '-vf', geo,
                           '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'], stdout=subprocess.PIPE)
     e = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-',
                           '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '8M', '-auto-alt-ref', '0', '-row-mt', '1',

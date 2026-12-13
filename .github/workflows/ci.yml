@@ -49,7 +49,6 @@ jobs:
         shell: cmd
         run: bin\reelfx.cmd custom clip.mp4 --captions-style pop --draft -o custom.mp4
       - name: Studio (cutout and words behind the head)
-        continue-on-error: true
         shell: cmd
         run: bin\reelfx.cmd studio clip.mp4 --draft -o studio.mp4
       - name: The app answers
