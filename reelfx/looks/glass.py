@@ -59,7 +59,7 @@ SOUNDS = {
     'slide': ['swoosh'],
     'chip': ['soft click', 'click'],
     'icon': ['pop soft', 'soft click', 'pop'],
-    'stat': ['split flap', 'flap'],
+    'stat': ['split flap', 'flap', 'tick'],
     'coin': ['coin drop', 'coin'],
 }
 UNITS = {'million', 'millions', 'billion', 'billions', 'thousand', 'percent', '%', 'k', 'm', 'x', 'times', 'dollars', 'bucks', 'years', 'days', 'hours'}

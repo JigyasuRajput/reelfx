@@ -1,19 +1,21 @@
 """Asset library: every SFX / VFX the editor can reach, searchable by meaning.
 
 Sources, merged into one index:
-  1. built-in synthesised SFX (reelfx/sfx.py) - always there, no licence questions
+  1. built-in SFX (reelfx/sfx.py): real CC0 recordings from reelfx/sounds, synthesised only as a last resort
   2. your own folders, registered with `reelfx library add DIR` (or REELFX_LIBRARY=dir1:dir2)
      - audio files (.mp3/.wav) and video overlays (.mp4/.webm)
      - descriptions are read from the folder's README.md tables ("| file | use |") and index.json (blend modes)
   3. assets fetched with `reelfx assets fetch` (Freesound for SFX, Pixabay for VFX), stored in ~/.reelfx/library
      with their licence next to them.
 
-Assets are never copied into this repo: Pixabay/Freesound terms don't allow redistributing the files themselves."""
+Pixabay and non-CC0 Freesound files are never copied into this repo (their terms don't allow redistributing the files);
+the only sounds shipped are the CC0 ones in reelfx/sounds, searched after your own folders so yours win."""
 import glob, json, os, re, sys
 
 HOME = os.path.expanduser(os.environ.get('REELFX_HOME', '~/.reelfx'))
 CONF = os.path.join(HOME, 'library.json')
 FETCHED = os.path.join(HOME, 'library')
+BUNDLED = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sounds')   # CC0 sounds shipped with reelfx
 AUDIO, VIDEO = ('.mp3', '.wav', '.m4a', '.ogg'), ('.mp4', '.webm', '.mov')
 
 BUILTIN = {   # name: description (tags) - synthesised in reelfx/sfx.py
@@ -32,6 +34,8 @@ def dirs():
         out += json.load(open(CONF)).get('dirs', [])
     if os.path.isdir(FETCHED):
         out.append(FETCHED)
+    if os.path.isdir(BUNDLED):
+        out.append(BUNDLED)                               # last: your own sounds win
     seen, res = set(), []
     for d in out:
         d = os.path.abspath(os.path.expanduser(d))
@@ -102,7 +106,8 @@ def index():
             words = re.sub(r'[-_.]', ' ', stem.replace('.norm', ''))
             items.append(dict(id=os.path.relpath(p, d), kind=kind, path=p, desc=f'{words} {folder} {desc}'.strip(),
                               blend=m.get('blend') or ('alpha' if ext == '.webm' else 'screen' if kind == 'vfx' else None),
-                              license=lics.get(os.path.relpath(p, d), {}).get('license') or _guess_license(d), source=d))
+                              license=lics.get(os.path.relpath(p, d), {}).get('license') or _guess_license(d), source=d,
+                              bundled=d == BUNDLED))
     return items
 
 
@@ -133,7 +138,7 @@ def search(query, kind=None, n=5, items=None):
         if 'dislikes' in text or "don't use" in text:
             s -= 6                                       # the README says not to use it
         if s > 0:
-            out.append((s - (0.3 if a.get('builtin') else 0), a))
+            out.append((s - (0.3 if a.get('builtin') else 0.15 if a.get('bundled') else 0), a))
     out.sort(key=lambda x: -x[0])
     return [a for _, a in out[:n]]
 

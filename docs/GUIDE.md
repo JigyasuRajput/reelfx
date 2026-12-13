@@ -247,7 +247,7 @@ raw clip ─► Whisper (word timestamps) ─► cut silences / dead air ─► 
 - Every step is cached in `<clip>.reelfx/<look>/`, so re-running after an edit takes seconds.
 - Each look writes an editable plan (`build/plan_clean.json`, `build/plan_worldswap.json`) where you, or Claude, can change the giant words, punch-in times, caption spelling, reveal time or portal position, then re-run.
 - `--no-render` builds the project and snapshots only (`snapshots/contact-sheet.jpg`); `--draft` renders fast.
-- Sounds come from your own library folders (Pixabay, Freesound…, indexed with `reelfx library add`). If a sound is missing, a built-in synthesised one (click, whoosh, pop, punch, riser, boom…) fills in, so a fresh install still works.
+- Sounds come from your own library folders first (Pixabay, Freesound…, indexed with `reelfx library add`). Anything missing comes from the 25 real CC0 sounds that ship with reelfx in [`reelfx/sounds`](../reelfx/sounds) (camera shutter, scissors, whooshes, pops, clicks, impacts, glitch, riser, paper, marker, glass break…), so a fresh install sounds right with no setup. Synthesised sounds are only a last resort (`REELFX_SYNTH_SFX=1` forces them).
 
 ## The editor brain
 
@@ -339,6 +339,7 @@ reelfx is MIT-licensed (see `LICENSE`). It calls these tools as separate program
 | [mflux](https://github.com/filipstrand/mflux) + FLUX.1 [schnell] | world-swap backgrounds | MIT / Apache-2.0 |
 | [FFmpeg](https://ffmpeg.org) | cutting, encoding | LGPL/GPL (invoked as an external program) |
 | [NumPy](https://numpy.org) | matte alignment, SFX synthesis | BSD-3-Clause |
+| [Freesound](https://freesound.org) | the bundled sounds in `reelfx/sounds` (each one's author and link in its README) | CC0 1.0 |
 | Anton, Montserrat, Unbounded, Playfair Display, JetBrains Mono (Google Fonts, bundled in `reelfx/assets/fonts`) | giant words, captions, studio type, serif headlines, HUD | SIL OFL 1.1 (licence files included) |
 
 The look and timing logic was ported from hand-built HyperFrames reels made by the author.

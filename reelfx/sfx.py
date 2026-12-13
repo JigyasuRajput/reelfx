@@ -126,13 +126,29 @@ def stamp(d=0.09):
 ALL = dict(whoosh=whoosh, pop=pop, punch=punch, riser=riser, boom=boom, shimmer=shimmer, click=click, tick=tick, snip=snip, paper=paper, stamp=stamp)
 
 
+# real CC0 recordings that stand in for the synthesised sounds (reelfx/sounds, see its README for sources)
+BUNDLED = dict(whoosh='whoosh.mp3', pop='pop.mp3', punch='punch.mp3', riser='riser.mp3', boom='boom.mp3', shimmer='shimmer.mp3',
+               click='soft-click.mp3', tick='tick.mp3', snip='scissors-snip.mp3', paper='paper-slide.mp3', stamp='stamp.mp3')
+SOUNDS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sounds')
+
+
 def write_all(assets):
+    """-> {name: path inside the project}. A bundled CC0 recording when there is one, else the synthesised sound."""
+    import shutil
     d = os.path.join(assets, 'sfx'); os.makedirs(d, exist_ok=True)
+    out = {}
     for name, fn in ALL.items():
-        p = os.path.join(d, f'{name}.wav')
-        if os.path.exists(p):
+        real = os.path.join(SOUNDS_DIR, BUNDLED.get(name, '-'))
+        if os.environ.get('REELFX_SYNTH_SFX') != '1' and os.path.exists(real):
+            p = os.path.join(d, f'{name}.mp3')
+            if not os.path.exists(p):
+                shutil.copy(real, p)
+            out[name] = f'assets/sfx/{name}.mp3'
             continue
-        x = (np.clip(fn(), -1, 1) * 32767).astype('<i2')
-        st = np.stack([x, x], axis=1).tobytes()
-        w = wave.open(p, 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(st); w.close()
-    return {n: f'assets/sfx/{n}.wav' for n in ALL}
+        p = os.path.join(d, f'{name}.wav')
+        if not os.path.exists(p):
+            x = (np.clip(fn(), -1, 1) * 32767).astype('<i2')
+            st = np.stack([x, x], axis=1).tobytes()
+            w = wave.open(p, 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(SR); w.writeframes(st); w.close()
+        out[name] = f'assets/sfx/{name}.wav'
+    return out

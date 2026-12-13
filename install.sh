@@ -1,14 +1,14 @@
 #!/bin/sh
 # reelfx installer. One command, from anywhere:
 #   curl -fsSL https://raw.githubusercontent.com/igennova/reelfx/main/install.sh | sh
-# It clones reelfx to ~/reelfx (or $REELFX_HOME), installs ffmpeg / whisper-cpp / node with Homebrew if they're missing,
+# It clones reelfx to ~/reelfx (or $REELFX_DIR), installs ffmpeg / whisper-cpp / node with Homebrew if they're missing,
 # makes a Python venv, puts `reelfx` on your PATH, links the agent skills, and downloads a Whisper model.
 set -e
 
 # Run through curl | sh: there's no repo next to this script yet, so clone it and run the real installer from there.
 D="$(cd "$(dirname "$0")" 2>/dev/null && pwd)"
 if [ ! -f "$D/bin/reelfx" ]; then
-  R="${REELFX_HOME:-$HOME/reelfx}"
+  R="${REELFX_DIR:-$HOME/reelfx}"
   command -v git >/dev/null || { echo "reelfx: git is missing. Install Xcode command line tools: xcode-select --install"; exit 1; }
   if [ -d "$R/.git" ]; then echo "updating $R"; git -C "$R" pull --ff-only -q; else echo "downloading reelfx -> $R"; git clone -q --depth 1 https://github.com/igennova/reelfx.git "$R"; fi
   exec sh "$R/install.sh"

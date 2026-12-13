@@ -330,8 +330,9 @@ def library_sounds(A, built, sounds=None, look='papercut'):
             got = []
             for f in files[:3]:
                 name = os.path.basename(f)
-                if not os.path.exists(f'{A}/sfx/lib/{name}'):
-                    shutil.copy(f, f'{A}/sfx/lib/{name}')
+                dst = f'{A}/sfx/lib/{name}'
+                if not os.path.exists(dst) or os.path.getsize(dst) != os.path.getsize(f):   # same name, different sound: replace it
+                    shutil.copy(f, dst)
                 got.append((f'assets/sfx/lib/{name}', dur(f)))
             out[cue] = got
         else:

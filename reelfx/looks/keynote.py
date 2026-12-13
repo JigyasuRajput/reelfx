@@ -32,7 +32,7 @@ PALETTES = {
     'ember': dict(accent='#ff8a3d', deep='#0b0604', glow='rgba(255,140,60,.9)', warm='#ffd39a'),
     'mono': dict(accent='#e8e8e8', deep='#050505', glow='rgba(255,255,255,.85)', warm='#ffffff'),
 }
-SOUNDS = {'whoosh': ['swoosh'], 'click': ['soft click', 'click'], 'flap': ['split flap']}
+SOUNDS = {'whoosh': ['swoosh'], 'click': ['soft click', 'click'], 'flap': ['split flap', 'tick']}
 UNITS = {'million': 'M', 'millions': 'M', 'billion': 'B', 'billions': 'B', 'thousand': 'K', 'percent': '%'}
 
 

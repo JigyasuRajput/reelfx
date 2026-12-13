@@ -1,6 +1,6 @@
 # reelfx installer for Windows. One command, in PowerShell:
 #   irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex
-# It clones reelfx to ~\reelfx (or $env:REELFX_HOME), installs Git / Python / Node / FFmpeg with winget if they're missing,
+# It clones reelfx to ~\reelfx (or $env:REELFX_DIR), installs Git / Python / Node / FFmpeg with winget if they're missing,
 # downloads whisper.cpp, makes a Python venv, puts `reelfx` on your PATH, links the agent skills, and downloads a Whisper model.
 $ErrorActionPreference = 'Continue'   # native tools write progress to stderr; real failures are checked explicitly
 $ProgressPreference = 'SilentlyContinue'
@@ -27,7 +27,7 @@ function Add-UserPath($dir) {
 $D = $PSScriptRoot
 if (-not $D -or -not (Test-Path (Join-Path $D 'bin\reelfx.cmd'))) {
   Need 'git' 'Git.Git' 'Git'
-  $R = if ($env:REELFX_HOME) { $env:REELFX_HOME } else { Join-Path $HOME 'reelfx' }
+  $R = if ($env:REELFX_DIR) { $env:REELFX_DIR } else { Join-Path $HOME 'reelfx' }
   if (Test-Path (Join-Path $R '.git')) { Write-Host "updating $R"; git -C $R pull --ff-only -q }
   else { Write-Host "downloading reelfx -> $R"; git clone -q --depth 1 https://github.com/igennova/reelfx.git $R }
   if (-not (Test-Path (Join-Path $R 'install.ps1'))) { throw "Could not download reelfx into $R." }
