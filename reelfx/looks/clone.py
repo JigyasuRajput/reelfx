@@ -6,8 +6,8 @@ their takes and drops them into the main one, so the room stays the same and onl
   colour-split ghosts, slices tearing, blinks), with a glitch sound and a camera click when you land
 - each clone glitches in the same way (red/cyan split, the body tearing in slices, jitter, two blinks), with a quick
   punch zoom, a glitch sound and a camera click as it lands
-- captions in the reelfx style: big bold white words with a thick outline, the spoken word turns red, hero words
-  (CAPITALS in the plan) stay red and bigger; one caption at a time, the same look for every speaker
+- captions in the Studio style: white Unbounded with a soft shadow, each word going from dim to white as it's said,
+  hero words (CAPITALS in the plan) bolder; one caption at a time, the same look for every speaker
 - an end card holds the last frame with your call to action ("Comment EDIT", EDIT in a red box)
 
 Plan (build/plan_clone.json, or --plan FILE), times in seconds of the source video:
@@ -157,12 +157,12 @@ def build(r, plan_file=None, captions=True):
     css = f'''      #cam {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; transform-origin:50% 42%; }}
       .lay {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; }}
       .cl {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; opacity:0; will-change:filter, transform, opacity, clip-path; }}
+      @font-face {{ font-family:"Unbounded"; src:url("assets/fonts/Unbounded.ttf"); font-weight:200 900; }}
       .cap {{ position:absolute; {cap_box(W, H, H * 0.8)} text-align:center; z-index:40;
-              font-family:"Montserrat", sans-serif; font-weight:900; font-size:{round(84 * k)}px; line-height:1.05; text-transform:uppercase;
-              color:#fff; -webkit-text-stroke:{max(7, round(10 * k))}px #000; paint-order:stroke fill; letter-spacing:-0.01em;
-              text-shadow:0 {round(7 * k)}px 0 rgba(0,0,0,.55), 0 {round(10 * k)}px {round(26 * k)}px rgba(0,0,0,.5); }}
-      .cap .w {{ display:inline-block; margin:0 0.17em; transform-origin:50% 60%; }}
-      .cap .w.h {{ color:{RED}; font-size:1.2em; }}
+              font-family:"Unbounded", sans-serif; font-weight:600; font-size:{round(60 * k)}px; line-height:1.15; letter-spacing:0.005em; color:#fff;
+              text-shadow:0 0 22px rgba(0,0,0,.85), 0 2px 8px rgba(0,0,0,.9), 0 0 3px rgba(0,0,0,.9); }}   /* reads on a white wall too */
+      .cap .w {{ display:inline-block; margin:0 0.12em; color:rgba(255,255,255,.62); }}
+      .cap .w.h {{ font-weight:800; }}
       #outro {{ position:absolute; inset:0; z-index:50; display:flex; flex-direction:column; align-items:center; justify-content:center; opacity:0;
                 background:radial-gradient(ellipse at 50% 50%, rgba(0,0,0,.35), rgba(0,0,0,.8)); }}
       #outro .t {{ font-family:"Montserrat", sans-serif; font-weight:900; font-size:{round(124 * k)}px; color:#fff; text-transform:uppercase; line-height:1.12;
@@ -199,7 +199,7 @@ def build(r, plan_file=None, captions=True):
     for i, ln in enumerate(P['lines']):                 # voices, one clip per line
         d = ln['src'][1] - ln['src'][0]
         body.append(f'      <audio id="vo{i}" class="clip" src="assets/line{i}.wav" data-start="{float(ln["at"]):.3f}" data-duration="{d:.3f}" data-track-index="{30 + i}"></audio>')
-    if captions:                                        # white words, the spoken word red; CAPITALS = hero words (red, bigger)
+    if captions:                                        # Studio-style captions; CAPITALS = hero words (bolder)
         caps = []
         for i, ln in enumerate(P['lines']):
             ws, at = _words(src, ln, i, b), float(ln['at'])
@@ -217,16 +217,12 @@ def build(r, plan_file=None, captions=True):
             caps[j][1] = min(max(caps[j][1], caps[j][0] + 0.1), caps[j + 1][0] - 0.05)
         for gi, (t0, t1, gr, at) in enumerate(caps):
             hero = lambda w: len(re.sub(r'[^A-Za-z]', '', w)) > 2 and re.sub(r'[^A-Za-z]', '', w).isupper()
-            spans = ''.join(f'<span class="w{" h" if hero(w["w"]) else ""}" id="cw{gi}_{m}">{html.escape(w["w"].strip(",."))}</span>' for m, w in enumerate(gr))
+            spans = ''.join(f'<span class="w{" h" if hero(w["w"]) else ""}" id="cw{gi}_{m}">{html.escape(w["w"].strip(",.") if hero(w["w"]) else w["w"].strip(",.").lower())}</span>' for m, w in enumerate(gr))
             body.append(f'      <div id="cg{gi}" class="clip cap" data-start="{max(t0 - 0.04, 0):.3f}" data-duration="{max(t1 - t0 + 0.04, 0.1):.3f}" '
                         f'data-track-index="{40 + gi % 2}">{spans}</div>')
             js.append(f'tl.fromTo("#cg{gi}", {{scale:0.8, opacity:0}}, {{scale:1, opacity:1, duration:0.12, ease:"back.out(2.4)"}}, {max(t0 - 0.04, 0):.3f});')
-            for m, w in enumerate(gr):
-                if hero(w['w']):
-                    js.append(f'tl.fromTo("#cw{gi}_{m}", {{scale:1.35}}, {{scale:1, duration:0.2, ease:"back.out(2)", immediateRender:false}}, {at + w["t0"]:.3f});')
-                else:                                   # the spoken word turns red, then back to white
-                    js += [f'tl.to("#cw{gi}_{m}", {{color:"{RED}", scale:1.08, duration:0.05}}, {at + w["t0"]:.3f});',
-                           f'tl.to("#cw{gi}_{m}", {{color:"#ffffff", scale:1, duration:0.1}}, {at + max(w["t1"], w["t0"] + 0.14):.3f});']
+            for m, w in enumerate(gr):                  # Studio style: each word goes from dim to white as it's said
+                js.append(f'tl.to("#cw{gi}_{m}", {{color:"#ffffff", duration:0.12}}, {max(at + w["t0"] - 0.02, 0):.3f});')
     if outro:                                           # the end card: "Comment EDIT", EDIT in a red box
         t = html.escape(outro.get('title', 'Comment EDIT'))
         t = re.sub(r'\b([A-Z]{2,})\b', r'<b>\1</b>', t)
