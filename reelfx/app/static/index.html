@@ -203,6 +203,11 @@
   .frame.fit video { object-fit:contain; }
   .live { position:absolute; inset:0; pointer-events:none; --k:calc(100cqw / 1080); }
   .sz { position:absolute; inset:0; pointer-events:none; display:none; z-index:6; }
+  .ovl { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; pointer-events:none; z-index:2; mix-blend-mode:screen; }
+  .ovl.alpha { mix-blend-mode:normal; }
+  #hfp { display:none; height:100%; max-width:100%; border-radius:12px; overflow:hidden; background:#000; box-shadow:0 20px 60px #000a, 0 0 0 1px var(--line); }
+  #vtPv .dot { display:inline-block; width:6px; height:6px; border-radius:50%; background:#fafafa; margin-right:6px; vertical-align:1px; }
+  #vtPv.busy .dot { animation:pulse 1s infinite; } @keyframes pulse { 50% { opacity:.25; } }
   .sz.on { display:block; }
   .sz i { position:absolute; background:#ff3b3b3d; outline:1px dashed #ff6b6b99; outline-offset:-1px; }
   .sz i.am { background:#ffd23b26; outline-color:#ffd23b88; }
@@ -291,6 +296,7 @@
   .modal p { color:var(--muted); font-size:12.5px; margin:8px 0 14px; }
   code { font:12px ui-monospace, "SF Mono", Menlo, monospace; background:var(--raised); border:1px solid var(--line); border-radius:5px; padding:1px 5px; color:var(--text); }
 </style>
+<script src="/player/player.js" defer></script>
 </head>
 <body data-view="stage">
 <header class="top">
@@ -344,9 +350,9 @@
         <div class="trust"><span>Runs on your computer</span><span>·</span><span>Nothing uploaded</span><span>·</span><span>No watermark</span></div>
       </div>
       <div class="player" id="player" style="display:none">
-        <div class="seg vtabs" id="vtabs" style="display:none"><button class="on" id="vtSrc" onclick="showVid('src')">Live</button><button id="vtPv" onclick="showVid('pv')" style="display:none">Preview</button><button id="vtOut" onclick="showVid('out')" style="display:none">Export</button></div>
+        <div class="seg vtabs" id="vtabs" style="display:none"><button class="on" id="vtSrc" onclick="showVid('src')">Live</button><button id="vtPv" onclick="showVid('pv')" style="display:none"><span class="dot"></span><span id="vtPvL">Preview</span></button><button id="vtOut" onclick="showVid('out')" style="display:none">Export</button></div>
         <div class="vwrap"><div class="frame" id="frame" onclick="togglePlay()"><video id="srcVid" playsinline></video><div class="bigplay" id="bigplay">▶</div><div class="live" id="live"></div><div class="sz" id="sz"><i style="left:0;top:0;width:100%;height:11.5%"><span>App top bar</span></i><i style="left:0;top:79%;width:100%;height:21%"><span>Username, caption, audio</span></i><i style="left:88.5%;top:45%;width:11.5%;height:34%"><span>♥</span></i><i class="am" style="left:0;top:65%;width:88.5%;height:14%"><span>Expanded caption</span></i></div><div class="liveHint" id="liveHint">Live preview · captions appear after Analyze speech</div></div>
-          <video id="pvVid" controls playsinline loop style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video>
+          <video id="pvVid" controls playsinline loop style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video><hyperframes-player id="hfp" controls runtime-src="/player/runtime.js"></hyperframes-player>
           <video id="outVid" controls playsinline style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video></div>
         <div class="stageBar"><button class="btn sm" id="playBtn" onclick="togglePlay()">Play</button><button class="btn ghost sm" id="szBtn" onclick="toggleSZ()" title="Where Reels, TikTok and Shorts cover your video with their buttons and text">Safe zones</button><span class="meta" id="meta"></span>
           <a class="btn sm" id="dl" download style="display:none">Download MP4</a></div>
@@ -547,19 +553,66 @@ function drawLive() {
   const inner = (st === 'boxed' || st === 'colorbox') ? `<span class="ln">${ws}</span>` : ws;
   live.innerHTML = `<div class="lc ${st} b${gi % 4}" style="top:${(TOPS[st] || .72) * 100}%">${inner}</div>`;
 }
-(function tick() { drawLive(); requestAnimationFrame(tick); })();
-async function previewVideo() {                    // a fast draft render (15 fps) of the real edit, played right here
-  if (!S.project || !S.tpl) return;
-  try {
-    const { job } = await api('/api/render', { ...exportBody(), preview:true });
-    setStage('Building a preview…', 3);
-    watch(job, (res) => {
-      $('pvVid').src = res.video + '?t=' + Date.now(); $('vtabs').style.display = ''; $('vtPv').style.display = ''; showVid('pv'); $('pvVid').play().catch(() => {});
-      $('pvStrip').innerHTML = '';
-      setStage('Preview ready (draft quality). Happy? Export for full quality.', 100);
-    });
-  } catch (e) { setStage('⚠ ' + e.message, 0); }
+const OVL = {}; let lastT = 0;
+function libItem(key, kind) { return (LIB[kind] || []).find(i => i.key === key); }
+function drawFx() {                                // VFX overlays and sound effects you dropped play right away on the video
+  const v = $('srcVid'); if (!v || !S.project) return;
+  const t = v.currentTime, playing = !v.paused && $('frame').style.display !== 'none', want = new Set();
+  S.segs.forEach(g => {
+    if (g.type === 'overlay' && g.lib && t >= g.t0 && t < g.t1) {
+      const it = libItem(g.lib, 'vfx'); if (!it) return;
+      const id = g.lib + '@' + g.t0.toFixed(2); want.add(id);
+      let el = OVL[id];
+      if (!el) { el = OVL[id] = document.createElement('video'); el.src = it.url; el.muted = true; el.playsInline = true;
+        el.className = 'ovl' + ((it.blend === 'alpha' || /\.webm/i.test(it.url)) ? ' alpha' : ''); $('frame').insertBefore(el, $('live')); }
+      if (Math.abs(el.currentTime - (t - g.t0)) > 0.3) el.currentTime = t - g.t0;
+      if (playing && el.paused) el.play().catch(() => {}); if (!playing && !el.paused) el.pause();
+    }
+    if (g.type === 'sfx' && g.lib && playing && lastT < g.t0 && t >= g.t0 && t - g.t0 < 0.35) {
+      const it = libItem(g.lib, 'sfx'); if (it) { const a = new Audio(it.url); a.volume = 0.45; a.play().catch(() => {}); }
+    }
+  });
+  Object.keys(OVL).forEach(id => { if (!want.has(id)) { OVL[id].remove(); delete OVL[id]; } });
+  lastT = t;
 }
+(function tick() { drawLive(); drawFx(); requestAnimationFrame(tick); })();
+async function previewVideo() {                    // the live edit: built in the background as you change things, played right here
+  if (!S.project || !S.tpl) return;
+  if (S.liveReady && S.liveSig === liveSig()) { showVid('pv'); return; }
+  S.liveAt = 0; S.liveShow = true; liveTick();
+}
+// ---- live preview: any change (template, words, colours, effects) rebuilds the edit page a moment later; no MP4 render
+function liveSig() { try { return JSON.stringify(exportBody()); } catch (e) { return ''; } }
+function fitPlayer() {
+  const p = $('hfp'), [a, b] = S.format.split(':').map(Number), box = p.parentElement.getBoundingClientRect();
+  let h = box.height, w = h * a / b; if (w > box.width) { w = box.width; h = w * b / a; }
+  p.style.width = w + 'px'; p.style.height = h + 'px';
+}
+window.addEventListener('resize', () => { if ($('hfp').style.display === 'block') fitPlayer(); });
+function liveLabel(t, busy) { $('vtPvL').textContent = t; $('vtPv').classList.toggle('busy', !!busy); $('vtabs').style.display = ''; $('vtPv').style.display = ''; }
+async function liveTick() {
+  if (!S.project || !S.tpl || S.job || S.liveJob) return;
+  const sig = liveSig(); if (!sig || sig === S.liveSig) return;
+  if (sig !== S.livePend) { S.livePend = sig; S.liveAt = Date.now(); if (!S.liveShow) return; }
+  if (Date.now() - S.liveAt < 1200 && !S.liveShow) return;   // wait until you stop changing things
+  S.liveJob = true; const first = !S.liveReady;
+  liveLabel(first ? 'Building…' : 'Updating…', true);
+  try {
+    const { job } = await api('/api/render', { ...JSON.parse(sig), live:true }); S.liveJob = job;
+    while (true) {
+      await new Promise(r => setTimeout(r, 700));
+      const j = await api('/api/job/' + job);
+      if (j.status === 'running') { liveLabel(`${j.stage || 'Building'} ${j.progress || 0}%`, true); continue; }
+      if (j.status === 'done') {
+        S.liveSig = sig; S.liveReady = true; $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
+        if (first || S.liveShow) { showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0); }
+      } else { liveLabel('Preview ⚠', false); setStage('⚠ Preview: ' + (j.error || (j.tail || '').split('\n').slice(-2).join(' ') || 'failed'), 0); S.liveSig = sig; }
+      break;
+    }
+  } catch (e) { liveLabel('Preview ⚠', false); setStage('⚠ ' + e.message, 0); S.liveSig = sig; }
+  S.liveJob = null; S.liveShow = false;
+}
+setInterval(liveTick, 500);
 document.querySelectorAll('#fmtSeg button').forEach(b => b.onclick = () => setFormat(b.dataset.v));
 ['capSw','smartSw','cutSw'].forEach(id => $(id).onclick = () => $(id).classList.toggle('on'));
 
@@ -731,10 +784,11 @@ async function joinClips() {
   } catch (e) { setStage('Could not join: ' + e.message, 0); renderClips(); }
 }
 function showVid(w) {
-  $('frame').style.display = w === 'src' ? '' : 'none'; $('pvVid').style.display = w === 'pv' ? '' : 'none'; $('outVid').style.display = w === 'out' ? '' : 'none';
+  $('frame').style.display = w === 'src' ? '' : 'none'; $('pvVid').style.display = 'none'; $('outVid').style.display = w === 'out' ? '' : 'none';
+  $('hfp').style.display = w === 'pv' ? 'block' : 'none'; if (w === 'pv') fitPlayer(); else try { $('hfp').pause(); } catch (e) {}
   $('playBtn').style.display = w === 'src' ? '' : 'none';
   [['src','vtSrc'],['pv','vtPv'],['out','vtOut']].forEach(([k, id]) => $(id).classList.toggle('on', k === w));
-  if (w !== 'src') $('srcVid').pause(); if (w !== 'pv') $('pvVid').pause(); if (w !== 'out') $('outVid').pause();
+  if (w !== 'src') $('srcVid').pause(); if (w !== 'out') $('outVid').pause();
   $('dl').style.display = w === 'out' ? '' : 'none';
 }
 async function uploadFile(file) {
@@ -843,6 +897,7 @@ function exportBody() {
 }
 async function exportVideo() {
   if (!S.project || !S.tpl) return;
+  if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
   const body = exportBody();
   try {
     const { job } = await api('/api/render', body);

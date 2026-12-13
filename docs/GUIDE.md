@@ -31,6 +31,8 @@ This opens a CapCut-style editor in your browser at `http://127.0.0.1:8765`.
 4. Choose the format, colour grade, captions and smart SFX/VFX.
 5. Export, and download the MP4.
 
+**Live preview.** There's no preview render to wait for. Pick a template and the **Preview** tab builds the real edit in the background and plays it live (HyperFrames' own player). Change the words, colours, captions or effects and it updates a few seconds later. Sounds and VFX overlays you drop on the timeline play instantly on your video. The first build of a template takes longest (it listens to your voice, and the cutout templates cut you out once); after that it's cached. Export is the only render.
+
 **Templates come in two kinds:**
 - **⚡ Fast edits (2D):** Captions & Effects, Creator, Signature, Story, Float. They never cut you out of the background, so they export in a fraction of the time.
 - **Pro edits (cutout & 3D):** Hype, Keynote, Doodle, Glass, Paper Cut, Studio, Grid, Scenes, Punchy. They cut you out for words behind your head and 3D scenes, so they take longer.

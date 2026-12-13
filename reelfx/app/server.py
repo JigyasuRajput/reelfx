@@ -38,7 +38,7 @@ TEMPLATES = [
 ]
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
-STAGES = [('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('remove-background', 'Cutting you out of the background', 35),
+STAGES = [('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
           ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
@@ -48,6 +48,38 @@ def project_dir(pid):
     if not re.fullmatch(r'[a-f0-9]{8,32}', pid or ''):
         raise ValueError('bad project id')
     return os.path.join(PROJ, pid)
+
+
+from ..util import HF as _HF
+HF_VER = _HF.rsplit('@', 1)[-1]          # the pinned HyperFrames version: its player matches the pages it built
+_HF_DIST = {}
+
+
+def hf_dist(name):
+    """A file from the HyperFrames package that npx already downloaded (the player and its runtime), or None."""
+    if name in _HF_DIST:
+        return _HF_DIST[name]
+    import glob
+    roots = [os.path.expanduser('~/.npm/_npx'), os.path.join(os.environ.get('LOCALAPPDATA', ''), 'npm-cache', '_npx')]
+    try:
+        from ..util import tool
+        c = subprocess.run([tool('npm'), 'config', 'get', 'cache'], capture_output=True, text=True, timeout=15).stdout.strip()
+        if c:
+            roots.append(os.path.join(c, '_npx'))
+    except Exception:
+        pass
+    found = None
+    for r in roots:
+        for pj in glob.glob(os.path.join(r, '*', 'node_modules', 'hyperframes', 'package.json')):
+            try:
+                if json.load(open(pj)).get('version') == HF_VER and os.path.exists(os.path.join(os.path.dirname(pj), 'dist', name)):
+                    found = os.path.join(os.path.dirname(pj), 'dist', name); break
+            except Exception:
+                pass
+        if found:
+            break
+    _HF_DIST[name] = found
+    return found
 
 
 def input_file(pid):
@@ -197,6 +229,14 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/fxpreviews':
                 d = os.path.join(PREV, 'fx')
                 return self.send_json(sorted(f[:-4] for f in os.listdir(d) if f.endswith('.mp4')) if os.path.isdir(d) else [])
+            if p in ('/player/player.js', '/player/runtime.js'):   # HyperFrames' own player, from this computer (CDN if not found)
+                f = hf_dist('hyperframes-player.global.js' if p.endswith('player.js') else 'hyperframe.runtime.iife.js')
+                if f:
+                    return self.send_file(f)
+                self.send_response(302)
+                self.send_header('Location', 'https://cdn.jsdelivr.net/npm/' + ('hyperframes@' + HF_VER + '/dist/hyperframes-player.global.js' if p.endswith('player.js')
+                                                                                   else '@hyperframes/core@' + HF_VER + '/dist/hyperframe.runtime.iife.js'))
+                self.end_headers(); return
             if p.startswith('/files/'):
                 parts = unquote(p[len('/files/'):]).split('/')
                 d = project_dir(parts[0])
@@ -273,8 +313,9 @@ class H(BaseHTTPRequestHandler):
                 n = len([f for f in os.listdir(project_dir(pid)) if f.startswith('edit_') and f.endswith('.mp4')]) + 1
                 out = os.path.join(project_dir(pid), f'preview_{t["id"]}_{int(time.time())}.mp4' if o.get('preview') else f'edit_{n:02d}_{t["id"]}.mp4')
                 work = os.path.join(project_dir(pid), 'work_' + t['id'])
-                args = t['cmd'] + common_args(o, inp, work) + ['-o', out] + (['--draft'] if o.get('preview') else [])
-                if o.get('preview'):
+                live = bool(o.get('live'))                     # live preview: build the edit page only; the app plays it
+                args = t['cmd'] + common_args(o, inp, work) + (['--no-render'] if live else ['-o', out] + (['--draft'] if o.get('preview') else []))
+                if o.get('preview') and not live:
                     shutil.rmtree(os.path.join(work, 'snapshots'), ignore_errors=True)   # only this preview's frames
                 if t['id'] == 'custom':
                     off = float(o.get('start') or 0)
@@ -296,6 +337,10 @@ class H(BaseHTTPRequestHandler):
                 if o.get('words') or o.get('card') or o.get('hook'):
                     args.append('--replan')
                 rel = os.path.relpath(out, project_dir(pid))
+                if live:
+                    wrel = os.path.relpath(work, project_dir(pid)).replace(os.sep, '/')
+                    return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'},
+                                                          after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?v={int(time.time() * 1000)}', live=True))})
                 def after(work=work):
                     snaps = sorted(f for f in os.listdir(os.path.join(work, 'snapshots')) if f.endswith('.png')) if os.path.isdir(os.path.join(work, 'snapshots')) else []
                     return dict(video=f'/files/{pid}/{rel}', preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])

@@ -22,7 +22,9 @@ def write(work, index_html, name):
 def check(work):
     """HyperFrames' check (lint, runtime, layout) plus the Reels/TikTok/Shorts safe zones on 9:16 edits.
     Words behind the head and captions over the picture overlap on purpose, so only errors and safe-zone problems are logged.
-    Writes build/safezone.json ({red, amber}) for the app and agents."""
+    Writes build/safezone.json ({red, amber}) for the app and agents. Skipped for the app's live preview builds."""
+    if os.environ.get('REELFX_LIVE') == '1':
+        return True
     import json as _json
     r = subprocess.run([tool('npx'), '--yes', HF, 'check', work, '--json', '--safe-zone', 'reels', '--no-craft'],
                        capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -64,6 +66,8 @@ def software_gl(work):
 
 def snapshot(work, times):
     out = f'{work}/snapshots'
+    if os.environ.get('REELFX_LIVE') == '1':           # live preview: the app plays the page itself, no stills needed
+        return out
     npx_hf('snapshot', work, '--at', ','.join(f'{t:.2f}' for t in times), '--no-end', '-o', out,
            *(['--no-browser-gpu'] if software_gl(work) else []), stdout=subprocess.DEVNULL)
     try:                                               # 9:16: the same frames with the Reels/TikTok/Shorts zones painted on
