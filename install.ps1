@@ -36,6 +36,14 @@ if (-not $D -or -not (Test-Path (Join-Path $D 'bin\reelfx.cmd'))) {
 
 # System tools.
 Need 'node' 'OpenJS.NodeJS.LTS' 'Node.js'
+# HyperFrames needs Node 22+
+$nv = [int]((node -p "process.versions.node.split('.')[0]") 2>$null)
+if ($nv -lt 22) {
+  if (-not (Has 'winget')) { throw "reelfx needs Node.js 22 or newer (you have $(node -v)). Update it from nodejs.org, then run this again." }
+  Write-Host 'updating Node.js (HyperFrames needs 22+)'
+  winget install --id OpenJS.NodeJS.LTS -e --accept-source-agreements --accept-package-agreements --silent | Out-Null
+  Refresh-Path
+}
 Need 'ffmpeg' 'Gyan.FFmpeg' 'FFmpeg'
 # a Python 3.10+: the py launcher first (python.exe may be the Microsoft Store stub)
 $py = $null

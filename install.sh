@@ -19,6 +19,11 @@ need=""
 command -v ffmpeg >/dev/null || need="$need ffmpeg"
 command -v whisper-cli >/dev/null || need="$need whisper-cpp"
 command -v npx >/dev/null || need="$need node"
+# HyperFrames needs Node 22+
+if command -v node >/dev/null && [ "$(node -p 'process.versions.node.split(".")[0]')" -lt 22 ]; then
+  if command -v brew >/dev/null && brew list node >/dev/null 2>&1; then echo "upgrading node (HyperFrames needs 22+)"; brew upgrade node;
+  else echo "reelfx needs Node 22 or newer (you have $(node -v)). Update it from https://nodejs.org, then run this again."; exit 1; fi
+fi
 if [ -n "$need" ]; then
   if command -v brew >/dev/null; then echo "installing:$need"; brew install $need;
   else echo "reelfx needs:$need. Install them (https://brew.sh on macOS), then run this again."; exit 1; fi

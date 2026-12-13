@@ -59,7 +59,7 @@ def main(fix=False):
     from .util import whisper_cli
     win = os.name == 'nt'
     hints = ({'ffmpeg': 'winget install Gyan.FFmpeg', 'node': 'winget install OpenJS.NodeJS.LTS', 'whisper-cli': 'run install.ps1 again (it downloads whisper.cpp)'} if win else
-             {'ffmpeg': 'brew install ffmpeg', 'node': 'brew install node  (Node 18+)', 'whisper-cli': 'brew install whisper-cpp'})
+             {'ffmpeg': 'brew install ffmpeg', 'node': 'brew install node  (Node 22+)', 'whisper-cli': 'brew install whisper-cpp'})
     for t, hint in [('ffmpeg', hints['ffmpeg']), ('ffprobe', hints['ffmpeg']), ('node', hints['node']), ('npx', hints['node'])]:
         p = shutil.which(t)
         check(t, bool(p), (_ver([p, '-version' if t.startswith('ff') else '--version'])[:60] or p) if p else 'not found', hint)
@@ -68,8 +68,8 @@ def main(fix=False):
     if shutil.which('node'):
         v = _ver([shutil.which('node'), '--version']).lstrip('v')
         major = int(v.split('.')[0]) if v[:1].isdigit() else 0
-        if major and major < 18:
-            check('node version', False, v, 'Node 18+ needed for HyperFrames')
+        if major and major < 22:
+            check('node version', False, v, 'Node 22+ needed for HyperFrames: ' + hints['node'])
 
     m = _model()
     if not m and fix:
