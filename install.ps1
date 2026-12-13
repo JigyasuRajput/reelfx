@@ -49,18 +49,27 @@ if (-not $py) { Need 'python' 'Python.Python.3.12' 'Python 3.12'; $py = @('pytho
 # whisper.cpp (speech to text): the official Windows build from GitHub, into ~\.reelfx\whisper
 $W = Join-Path $HOME '.reelfx\whisper'
 $wc = Get-ChildItem $W -Recurse -Filter 'whisper-cli.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
-if (-not (Has 'whisper-cli') -and -not $wc) {
+if ((-not (Has 'whisper-cli') -and -not $wc) -or ($env:REELFX_CUDA -eq '1' -and -not (Test-Path (Join-Path $W 'cuda.flag')))) {
   Write-Host 'downloading whisper.cpp'
   $h = @{ 'User-Agent' = 'reelfx-installer' }
   if ($env:GITHUB_TOKEN) { $h['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
-  $rel = Invoke-RestMethod 'https://api.github.com/repos/ggml-org/whisper.cpp/releases/latest' -Headers $h -ErrorAction Stop
-  $asset = $rel.assets | Where-Object { $_.name -eq 'whisper-bin-x64.zip' } | Select-Object -First 1
+  # The newest tagged release sometimes ships no files: take the newest release that has the Windows build.
+  # NVIDIA GPU + REELFX_CUDA=1: the CUDA build (about 700 MB, transcribes several times faster). ARM PCs: the ARM build.
+  $gpu = [bool](Get-Command nvidia-smi -ErrorAction SilentlyContinue)
+  $arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64'
+  $want = if ($arm) { '^whisper-bin-win-cpu-arm64\.zip$' } elseif ($gpu -and $env:REELFX_CUDA -eq '1') { '^whisper-(bin-win-cuda-12[\d.]*-x64|cublas-12[\d.]*-bin-x64)\.zip$' } else { '^whisper-bin-x64\.zip$' }
+  if ($gpu -and -not $arm -and $env:REELFX_CUDA -ne '1') { Write-Host 'NVIDIA GPU found. For faster transcription run this again with $env:REELFX_CUDA=1 (downloads about 700 MB).' }
+  $rels = Invoke-RestMethod 'https://api.github.com/repos/ggml-org/whisper.cpp/releases?per_page=15' -Headers $h -ErrorAction Stop
+  $asset = $rels | ForEach-Object { $_.assets } | Where-Object { $_.name -match $want } | Select-Object -First 1
   if (-not $asset) { throw 'Could not find the whisper.cpp Windows download. Get whisper-bin-x64.zip from github.com/ggml-org/whisper.cpp/releases and unzip it into ~\.reelfx\whisper.' }
+  Write-Host "whisper.cpp: $($asset.name)"
+  if (Test-Path $W) { Remove-Item -Recurse -Force $W }
   New-Item -ItemType Directory -Force $W | Out-Null
-  $zip = Join-Path $env:TEMP 'whisper-bin-x64.zip'
+  $zip = Join-Path $env:TEMP $asset.name
   Invoke-WebRequest $asset.browser_download_url -OutFile $zip -ErrorAction Stop
   Expand-Archive $zip -DestinationPath $W -Force -ErrorAction Stop
   Remove-Item $zip
+  if ($asset.name -match 'cuda|cublas') { Set-Content (Join-Path $W 'cuda.flag') $asset.name }
   $wc = Get-ChildItem $W -Recurse -Filter 'whisper-cli.exe' | Select-Object -First 1
   if (-not $wc) { throw 'whisper.cpp downloaded, but whisper-cli.exe is not in it.' }
 }

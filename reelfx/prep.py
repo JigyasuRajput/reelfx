@@ -27,7 +27,8 @@ def transcribe(src, b):
         wc = whisper_cli()
         if not wc:
             raise SystemExit('reelfx: whisper.cpp (whisper-cli) not found. Run reelfx doctor for the fix.')
-        run([wc, '-m', whisper_model(), '-f', wav, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np'],
+        threads = str(min(os.cpu_count() or 4, 8))    # whisper's default is 4; CPU-only machines (most Windows PCs) gain the most
+        run([wc, '-m', whisper_model(), '-f', wav, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np'],
             heavy=True, stdout=subprocess.DEVNULL)
         raw = json.load(open(f'{b}/whisper.json'))['transcription']
         words = []
