@@ -111,5 +111,6 @@ Get-ChildItem (Join-Path $D 'skills') -Directory | ForEach-Object {
 
 # Checks everything and downloads a Whisper model (~1.6 GB, once) if none is found.
 & (Join-Path $D 'bin\reelfx.cmd') doctor --fix
+$global:LASTEXITCODE = 0   # doctor already printed what (if anything) is left to fix
 Write-Host ''
 Write-Host 'reelfx is installed. Open a new terminal and start the editor with:  reelfx app'

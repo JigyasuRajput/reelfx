@@ -8,9 +8,9 @@ _C = sys.stdout.isatty()
 OK, BAD, WARN = [f'\033[{c}m{m}\033[0m' if _C else m for c, m in (('32', '✓'), ('31', '✗'), ('33', '!'))]
 
 
-def _ver(cmd):
+def _ver(cmd, timeout=20):
     try:
-        out = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
+        out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         return (out.stdout or out.stderr).strip().splitlines()[0] if (out.stdout or out.stderr).strip() else ''
     except Exception:
         return ''
@@ -79,13 +79,14 @@ def main(fix=False):
 
     from .util import HF
     if shutil.which('npx'):
-        v = _ver([shutil.which('npx'), '--yes', HF, '--version'])
+        v = _ver([shutil.which('npx'), '--yes', HF, '--version'], timeout=300)    # the first run downloads it
         check('hyperframes', bool(v), f'{HF} {v}'.strip(), 'needs network the first time: npx --yes ' + HF + ' --version')
 
     pose = os.path.exists(os.path.expanduser('~/.reelfx/pose/Scripts/python.exe' if win else '~/.reelfx/pose/bin/python')) and os.path.exists(os.path.expanduser('~/.reelfx/pose_landmarker_lite.task'))
+    task = 'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task'
     check('pose tracker', pose, 'ready' if pose else 'not set up (only for fx xray)',
-          'python3.12 -m venv ~/.reelfx/pose && ~/.reelfx/pose/bin/pip install mediapipe && curl -L -o ~/.reelfx/pose_landmarker_lite.task '
-          'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task', optional=True)
+          (f'py -3.12 -m venv %USERPROFILE%\\.reelfx\\pose && %USERPROFILE%\\.reelfx\\pose\\Scripts\\pip install mediapipe && curl.exe -L -o %USERPROFILE%\\.reelfx\\pose_landmarker_lite.task {task}' if win else
+           f'python3.12 -m venv ~/.reelfx/pose && ~/.reelfx/pose/bin/pip install mediapipe && curl -L -o ~/.reelfx/pose_landmarker_lite.task {task}'), optional=True)
     from . import library
     n = len(library.index())
     check('asset library', True, f'{n} assets ({len(library.dirs())} folders)' + ('' if library.dirs() else ' - add yours: reelfx library add DIR'))
