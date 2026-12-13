@@ -20,10 +20,41 @@ def write(work, index_html, name):
 
 
 def check(work):
-    r = subprocess.run([tool('npx'), '--yes', HF, 'check', work], capture_output=True, text=True)
-    tail = (r.stdout + r.stderr).strip().splitlines()[-12:]
-    log('check:\n  ' + '\n  '.join(tail))
-    return r.returncode == 0
+    """HyperFrames' check (lint, runtime, layout) plus the Reels/TikTok/Shorts safe zones on 9:16 edits.
+    Words behind the head and captions over the picture overlap on purpose, so only errors and safe-zone problems are logged.
+    Writes build/safezone.json ({red, amber}) for the app and agents."""
+    import json as _json
+    r = subprocess.run([tool('npx'), '--yes', HF, 'check', work, '--json', '--safe-zone', 'reels', '--no-craft'],
+                       capture_output=True, text=True, encoding='utf-8', errors='replace')
+    try:
+        rep = _json.loads(r.stdout[r.stdout.index('{'):])
+    except Exception:
+        tail = (r.stdout + r.stderr).strip().splitlines()[-12:]
+        log('check:\n  ' + '\n  '.join(tail))
+        return r.returncode == 0
+    errs = [f for k in ('lint', 'runtime') for f in ((rep.get(k) or {}).get('findings') or []) if f.get('severity') == 'error']
+    for f in errs[:6]:
+        log(f'check: {f.get("code")}: {(f.get("message") or "")[:160]}')
+    W, H = _size(work)
+    from . import safezone
+    if W and safezone.applies(W, H):
+        found = safezone.sort_findings(rep, W, H)
+        os.makedirs(f'{work}/build', exist_ok=True)
+        _json.dump(found, open(f'{work}/build/safezone.json', 'w'), indent=1, ensure_ascii=False)
+        log('safe zones: ' + ('all text clear of the app buttons and bars' if not found['red'] else
+                              f'{len(found["red"])} text layer(s) under the app buttons or bars') + ('\n' + safezone.summary(found) if found['red'] or found['amber'] else ''))
+    log('check: ' + ('ok' if not errs else f'{len(errs)} error(s)'))
+    return not errs
+
+
+def _size(work):
+    try:
+        import re as _re
+        page = open(f'{work}/index.html').read()
+        m = _re.search(r'data-width="(\d+)" data-height="(\d+)"', page)
+        return (int(m.group(1)), int(m.group(2))) if m else (0, 0)
+    except Exception:
+        return 0, 0
 
 
 def software_gl(work):
@@ -35,6 +66,11 @@ def snapshot(work, times):
     out = f'{work}/snapshots'
     npx_hf('snapshot', work, '--at', ','.join(f'{t:.2f}' for t in times), '--no-end', '-o', out,
            *(['--no-browser-gpu'] if software_gl(work) else []), stdout=subprocess.DEVNULL)
+    try:                                               # 9:16: the same frames with the Reels/TikTok/Shorts zones painted on
+        from . import safezone
+        safezone.mark_dir(out)
+    except Exception as e:
+        log(f'safe zones: could not draw them ({e})')
     return out
 
 

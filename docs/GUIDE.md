@@ -70,6 +70,10 @@ Everything runs on your machine. Projects live in `~/.reelfx/projects`, and temp
 
 Keys are saved only on your computer (`~/.reelfx/config.json`, readable only by you) and sent only to the provider you pick. Without any AI, every template still works in Manual mode.
 
+### Safe zones (Reels, TikTok, Shorts)
+
+On a 9:16 video the apps cover parts of the picture with their own buttons and text. Every template keeps its text out of them: captions sit above the username and caption area and clear of the like / comment / share column, and big words stay below the top bar. Press **Safe zones** under the player to see them over your video (red: always covered, yellow: covered only when a viewer expands the caption). Every build checks the real position of every piece of text (HyperFrames' layout check) and lists anything in the red; the snapshots folder gets a `safe-zones.jpg` with the zones painted on, and agents get the same picture and list from `preview`.
+
 ### Several clips
 
 Drop several clips at once (or pick them together) and the app lists them: put them in order, tick **Crossfade** if you want soft joins, and press **Join clips**. They become one video (one size, frame rate and sound; a clip of another shape sits whole over a blurred copy of itself, a clip with no sound gets silence), and you edit it like any other. The timeline marks where each clip starts.
@@ -197,7 +201,7 @@ reelfx mcp        # stdio server; your agent app starts it for you
 
 | App | How to connect |
 |---|---|
-| Claude Code | inside this repo it's automatic (`.mcp.json`); anywhere else: `claude mcp add reelfx -- /path/to/reelfx/bin/reelfx mcp` |
+| Claude Code | **plugin (easiest):** `/plugin marketplace add igennova/reelfx`, then `/plugin install reelfx@reelfx`. You get the MCP server, all the template skills (`/reelfx:reelfx-spiral`…) and the `reelfx` command. Inside this repo it's also automatic (`.mcp.json`); or by hand: `claude mcp add reelfx -- /path/to/reelfx/bin/reelfx mcp` |
 | Claude Desktop | Settings → Developer → Edit config, add `"reelfx": {"command": "/path/to/reelfx/bin/reelfx", "args": ["mcp"]}` under `mcpServers` |
 | Cursor | `.cursor/mcp.json` (project) or `~/.cursor/mcp.json`, same entry as above |
 
@@ -205,9 +209,10 @@ reelfx mcp        # stdio server; your agent app starts it for you
 
 | Tool | What it does |
 |---|---|
+| `merge` | join several clips into one video before editing |
 | `analyze` | transcript, cuts, hook score, hero words, moments, suggested template, best clips |
 | `templates`, `effects` | the catalogues |
-| `preview` | builds the edit and returns its frames as an image, so the agent sees its work |
+| `preview` | builds the edit and returns its frames as an image, so the agent sees its work; on 9:16 it also lists any text under the Reels/TikTok/Shorts buttons and bars |
 | `get_plan`, `set_plan` | read and fix words, timings, positions |
 | `render` | the final MP4, or as a background job polled with `job` |
 | `frames` | verify the final video |

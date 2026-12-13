@@ -1,0 +1,35 @@
+{
+  "name": "reelfx",
+  "description": "Edit talking-head videos (reels, shorts, podcasts) on your own computer: templates, 3D words behind your head, captions, sound effects, merging clips. Claude picks the template and words, looks at the frames, fixes them and renders.",
+  "version": "0.9.0",
+  "author": {
+    "name": "igennova",
+    "url": "https://github.com/igennova"
+  },
+  "homepage": "https://github.com/igennova/reelfx",
+  "repository": "https://github.com/igennova/reelfx",
+  "license": "MIT",
+  "keywords": [
+    "video",
+    "video-editing",
+    "reels",
+    "shorts",
+    "captions",
+    "talking-head",
+    "hyperframes"
+  ],
+  "network": {
+    "hosts": [
+      "registry.npmjs.org",
+      "cdn.jsdelivr.net",
+      "huggingface.co",
+      "freesound.org",
+      "pixabay.com",
+      "storage.googleapis.com",
+      "api.anthropic.com",
+      "api.openai.com",
+      "generativelanguage.googleapis.com",
+      "openrouter.ai"
+    ]
+  }
+}

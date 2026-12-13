@@ -1,5 +1,5 @@
 {
   "mcpServers": {
-    "reelfx": { "command": "bin/reelfx", "args": ["mcp"] }
+    "reelfx": { "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT:-.}/bin/reelfx-mcp.js"] }
   }
 }

@@ -22,6 +22,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_keynote.json
   name     {text, title, t0, t1} or null
   captions true/false"""
 import html, json, math, os, re
+from ..safezone import cap_box, safe_top
 from .. import project, sfx as SFX
 from ..util import log
 from .common import clean, groups, STOP
@@ -235,7 +236,7 @@ def build(r, replan=False, captions=True, words=None, palette=None, name=None, t
       .stat .n {{ font-family:"Unbounded", sans-serif; font-weight:200; font-size:{round(130 * k)}px; line-height:1; letter-spacing:-0.04em; }}
       .stat .rule {{ height:{max(1, round(2 * k))}px; background:{pal["accent"]}; margin:{round(14 * k)}px 0 {round(10 * k)}px auto; width:{round(W * 0.3)}px; transform-origin:100% 50%; }}
       .stat .l {{ font-family:"Montserrat", sans-serif; font-weight:600; font-size:{round(24 * k)}px; letter-spacing:0.34em; text-transform:uppercase; opacity:.85; }}
-      .sub {{ position:absolute; left:{round(W * 0.08)}px; width:{round(W * 0.84)}px; top:{round(H * (0.80 if port else 0.82))}px; text-align:center;
+      .sub {{ position:absolute; {cap_box(W, H, H * 0.82)} text-align:center;
               font-family:"Montserrat", sans-serif; font-weight:600; font-size:{round((44 if port else 38) * k)}px; line-height:1.25; color:#fff;
               letter-spacing:0.01em; text-shadow:0 {round(2 * k)}px {round(14 * k)}px rgba(0,0,0,.85); }}
       .sub .w {{ opacity:.45; }}
@@ -264,7 +265,7 @@ def build(r, replan=False, captions=True, words=None, palette=None, name=None, t
         a, z = wd['t0'], wd['t1']
         fs = H * (0.2 if port else 0.3)
         tw = len(wd['text']) * fs * 0.78
-        top = max(H - (H - head(a + 0.3)[2]) * 0.8 - fs * 0.55, bar + H * 0.01)
+        top = safe_top(W, H, max(H - (H - head(a + 0.3)[2]) * 0.8 - fs * 0.55, bar + H * 0.01))
         txt = html.escape(wd['text'])
         body.append(f'      <div id="bw{i}" class="clip bigword" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{2 + i % 2}" '
                     f'style="top:{top:.0f}px;font-size:{fs:.0f}px">{txt}&nbsp;&nbsp;{txt}&nbsp;&nbsp;{txt}</div>')
@@ -279,7 +280,9 @@ def build(r, replan=False, captions=True, words=None, palette=None, name=None, t
             continue
         a, z = wd['t0'], wd['t1']
         fs = min(H * (0.13 if port else 0.2), W * 0.92 / max(len(wd['text']) * 0.5, 1))
-        top = max(head(a + 0.3)[2] - fs * 0.85, bar + H * 0.012)
+        top = safe_top(W, H, max(head(a + 0.3)[2] - fs * 0.85, bar + H * 0.012))
+        if H > W * 1.5:                                # the camera layer zooms up to 1.28x round 40% height on film beats: stay below the top bar after it
+            top = max(top, H * 0.4 + (H * 0.135 - H * 0.4) / 1.28)
         film_words.append(f'<div id="fw{i}" class="bh" style="top:{top:.0f}px;opacity:0"><div class="kick">{html.escape(wd.get("kicker", ""))}</div>'
                           f'<div class="big" style="font-size:{fs:.0f}px">{html.escape(wd["text"].capitalize())}</div></div>')
         film_js += [f'tl.set("#fw{i}", {{opacity:1}}, {a:.3f});', f'tl.set("#cutf", {{opacity:1}}, {a:.3f});',
@@ -375,7 +378,14 @@ def build(r, replan=False, captions=True, words=None, palette=None, name=None, t
         fit = lambda w: min(fs, round(W * 0.44 / max(len(w) * 0.78, 1)))
         spans = ''.join(f'<span class="sw" id="sw{j}" style="font-size:{fit(x["w"])}px;transform:translate(-50%,-50%) rotateY({j * th}deg) translateZ({R:.0f}px) translateY({j * dy:.0f}px)">'
                         f'{html.escape(x["w"])}</span>' for j, x in enumerate(sp['words']))
-        late.append(f'      <div id="spiral" class="layer" style="opacity:0;clip-path:inset({bar}px 0 {bar}px 0)"><div class="hx" id="hx">{spans}</div></div>')
+        # 9:16: the column only shows inside the safe band (fading out at the app's top bar and the caption area);
+        # its words are cut off there, which the layout check can't see, so they are marked as allowed
+        sz = H > W * 1.5
+        clip = (f'clip-path:inset({round(H * 0.125)}px 0 {round(H * 0.235)}px 0);-webkit-mask-image:linear-gradient(180deg, transparent {round(H * 0.125)}px, #000 {round(H * 0.19)}px, #000 {round(H * 0.7)}px, transparent {round(H * 0.765)}px)'
+                if sz else f'clip-path:inset({bar}px 0 {bar}px 0)')
+        if sz:
+            spans = spans.replace('<span class="sw"', '<span class="sw" data-layout-allow-safe-zone')
+        late.append(f'      <div id="spiral" class="layer" style="opacity:0;{clip}"><div class="hx" id="hx">{spans}</div></div>')
         js.append(f'tl.set("#hx", {{rotationY:{th}, y:{dy}, rotateX:-8}}, 0);')
         for j, x in enumerate(sp['words']):
             t = max(x['t'] - 0.08, sp['t0'] + 0.05)

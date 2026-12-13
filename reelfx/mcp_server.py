@@ -23,7 +23,7 @@ INSTRUCTIONS = """reelfx edits talking-head videos (reels, shorts, podcasts) loc
 3. preview(...) - builds the edit WITHOUT rendering and returns its frames as an image. LOOK at them.
 4. Fix what is wrong: change arguments, or get_plan/set_plan to edit words, timings and positions. Preview again.
    Stop after 3 fix rounds, or as soon as the checklist passes (face clear, text readable and inside the frame,
-   hero words spelled right, nothing important hidden, effects on the right words).
+   hero words spelled right, nothing important hidden, effects on the right words, on 9:16 no text in the red safe zones).
 5. render(...) with the same arguments, then frames(output) to verify the final video. Report what you did and why.
 Read the resource reelfx://playbook for when to cut, which sound or effect fits which moment, and when to stay quiet."""
 
@@ -174,8 +174,19 @@ def preview(video: str, template: str, words: list[str] | None = None, format: s
     a = _edit_args(v, template, work, words, format, grade, start, end, captions, smart, hook, card, palette, captions_style, segments, cut_silence)
     _run(a + ['--no-render'])
     sheet = os.path.join(work, 'snapshots', 'contact-sheet.jpg')
+    sz_sheet, sz_note = os.path.join(work, 'snapshots', 'safe-zones.jpg'), ''
+    if os.path.exists(sz_sheet):                       # 9:16: the frames with the app overlays painted on
+        sheet = sz_sheet
+        try:
+            from .safezone import summary
+            found = json.load(open(os.path.join(work, 'build', 'safezone.json')))
+            sz_note = ('\nSAFE ZONES (red = always covered by Reels/TikTok/Shorts buttons and bars, yellow = covered when a viewer '
+                       'expands the caption): ' + ('all text is clear.' if not found['red'] else
+                       'FIX these, move them out of the red with set_plan (positions) or other words:\n' + summary(found)))
+        except Exception:
+            pass
     plans = sorted(f for f in os.listdir(os.path.join(work, 'build')) if re.match(r'(plan_.*|edl|edits)\.json$', f)) if os.path.isdir(os.path.join(work, 'build')) else []
-    note = f'preview built in {work}\nplan files you can read/edit with get_plan/set_plan: {", ".join(plans) or "-"}\nframes:'
+    note = f'preview built in {work}\nplan files you can read/edit with get_plan/set_plan: {", ".join(plans) or "-"}{sz_note}\nframes:'
     return [note, _sheet(sheet)] if os.path.exists(sheet) else [note + ' (no contact sheet)']
 
 

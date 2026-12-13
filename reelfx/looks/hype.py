@@ -15,6 +15,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_hype.json
   moments   [{t0, t1, kind: ribbon|tunnel, hero: {text, t}, body: [{text, t}]}]
   captions  true/false"""
 import html, json, os
+from ..safezone import cap_box, safe_top
 from .. import project, sfx as SFX
 from ..util import log
 from .common import clean, groups
@@ -194,7 +195,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
                -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent;
                -webkit-text-stroke:{max(1, round(2 * k))}px rgba(10,24,70,.55);
                filter:drop-shadow(0 {round(6 * k)}px {round(16 * k)}px rgba(0,10,40,.55)); }}
-      .bd {{ position:absolute; left:0; width:{W}px; text-align:center; }}
+      .bd {{ position:absolute; left:{round(W * 0.115) if H > W * 1.5 else 0}px; width:{round(W * 0.77) if H > W * 1.5 else W}px; text-align:center; }}
       .bd .ln {{ display:block; }}
       .bd .w {{ display:inline-block; margin:0 0.1em; font-family:"Anton", sans-serif; line-height:0.92; color:{pal["body"]}; letter-spacing:0.01em;
                text-shadow:0 0 {round(18 * k)}px rgba({pal["neon"]},.55), 0 {round(5 * k)}px {round(14 * k)}px rgba(0,0,0,.5); }}
@@ -206,7 +207,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
       .gl .c {{ filter:sepia(1) saturate(8) hue-rotate(150deg); }}
       .flash {{ background:#fff; mix-blend-mode:overlay; pointer-events:none; }}
       #vig {{ background:radial-gradient(ellipse at 50% 42%, rgba(0,0,0,0) 55%, rgba(0,0,0,.45) 100%); pointer-events:none; }}
-      .cap {{ position:absolute; left:{round(W * 0.07)}px; width:{round(W * 0.86)}px; top:{round(H * (0.78 if port else 0.82))}px; text-align:center;
+      .cap {{ position:absolute; {cap_box(W, H, H * 0.82)} text-align:center;
               font-family:"Montserrat", sans-serif; font-weight:800; font-size:{round((66 if port else 50) * k)}px; line-height:1.12; color:#fff;
               text-shadow:0 {round(3 * k)}px 0 rgba(0,0,0,.9), 0 0 {round(16 * k)}px rgba(0,0,0,.75); }}
       .cap .w {{ display:inline-block; }}'''
@@ -223,7 +224,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
         # headline (chrome, behind the head)
         txt = m['hero']['text']
         fs = min(H * (0.115 if port else 0.17), W * 0.94 / max(len(txt) * 0.86, 1))
-        top = max(row[2] - fs * 0.5, H * 0.035)
+        top = safe_top(W, H, max(row[2] - fs * 0.5, H * 0.035))
         inner.append(f'<div id="hl{i}" class="hl" style="top:{top:.0f}px;opacity:0"><span class="t" style="font-size:{fs:.0f}px">{html.escape(txt)}</span></div>')
         js += [f'tl.set("#hl{i}", {{opacity:1}}, {ht_t - 0.04:.3f});',
                f'tl.fromTo("#hl{i} .t", {{scale:1.6, y:{round(-30 * k)}, opacity:0}}, {{scale:1, y:0, opacity:1, duration:0.28, ease:"back.out(2.2)"}}, {ht_t - 0.04:.3f});',
@@ -237,8 +238,8 @@ def build(r, replan=False, captions=True, words=None, palette=None):
                 cur.append(j)
             rows.append(cur)
             longest = max(len(' '.join(m['body'][q]['text'] for q in r_)) for r_ in rows)
-            bfs = min(H * (0.095 if port else 0.13) * (1 if len(rows) < 3 else 0.82), W * 0.9 / max(longest * 0.5, 1))
-            btop = min(max(row[4] + H * 0.01, row[2] + (row[4] - row[2]) * 0.9), H * (0.9 if port else 0.88) - bfs * 0.92 * len(rows))
+            bfs = min(H * (0.095 if port else 0.13) * (1 if len(rows) < 3 else 0.82), W * (0.75 if H > W * 1.5 else 0.9) / max(longest * 0.5, 1))
+            btop = min(max(row[4] + H * 0.01, row[2] + (row[4] - row[2]) * 0.9), (H * 0.745 - bfs * 1.3 * len(rows) if H > W * 1.5 else H * (0.9 if port else 0.88) - bfs * 0.92 * len(rows)))
             lines = ''.join('<span class="ln">' + ' '.join(f'<span class="w" id="bw{i}_{j}" style="font-size:{bfs:.0f}px">{html.escape(m["body"][j]["text"])}</span>'
                                                            for j in r_) + '</span>' for r_ in rows)
             front.append(f'<div id="bd{i}" class="bd" style="top:{btop:.0f}px;opacity:0">{lines}</div>')

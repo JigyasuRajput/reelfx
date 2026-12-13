@@ -48,7 +48,12 @@ def render(style, groups, W, H, keys=(), prefix='tx', dur_end=1e9, track=60, sto
            'glitch': 0.70, 'gradient': 0.70, 'outline': 0.70}[style]
     if not port:
         top = min(top + 0.06, 0.88)
-    box = f'position:absolute; left:{round(W * 0.06)}px; right:{round(W * 0.06)}px; top:{round(H * top)}px; z-index:40; text-align:center;'
+    from ..safezone import cap_box, applies
+    if applies(W, H):                                  # 9:16: low styles sit on the safe caption line, the rest keep clear of the buttons
+        box = (f'position:absolute; {cap_box(W, H)}' if top >= 0.68 else
+               f'position:absolute; left:{round(W * 0.115)}px; right:{round(W * 0.115)}px; top:{round(H * top)}px;') + ' z-index:40; text-align:center;'
+    else:
+        box = f'position:absolute; left:{round(W * 0.06)}px; right:{round(W * 0.06)}px; top:{round(H * top)}px; z-index:40; text-align:center;'
     if style == 'bold':
         css = f'''      .{P} {{ {box} font-family:"Montserrat"; font-weight:900; font-size:{round(74 * k)}px; line-height:1.05; text-transform:uppercase; color:#fff;
                -webkit-text-stroke:{max(2, round(5 * k))}px #000; paint-order:stroke fill; text-shadow:0 6px 18px rgba(0,0,0,.5); }}

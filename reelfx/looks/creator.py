@@ -10,6 +10,7 @@
 Plan (editable): <work>/build/plan_creator.json - "hook", "blocks" (t0, t1, words, side, emoji), "heroes",
 "keys" (yellow words). Delete it or pass --replan to regenerate."""
 import html, json, os, re
+from ..safezone import cap_box
 from .. import project, sfx as SFX
 from ..util import log
 from .common import clean, groups, score, STOP
@@ -100,16 +101,16 @@ def build(r, replan=False, captions=True, words=None, hook=None):
       .wd.bx {{ color:#0d0d0d; -webkit-text-stroke:0; text-shadow:none; font-size:1.32em; padding:0 0.14em; margin:0.06em 0.1em; border-radius:0.12em;
                 background-image:linear-gradient(#fff,#fff); background-repeat:no-repeat; background-size:100% 100%; box-shadow:0 10px 30px rgba(0,0,0,.35); }}
       .blk {{ position:absolute; z-index:20; }}
-      .blk.low {{ left:{round(40 * k)}px; right:{round(40 * k)}px; top:{round(H * (0.80 if not wide else 0.80))}px; text-align:center; font-size:{round((58 if not wide else 66) * k)}px; }}
+      .blk.low {{ {cap_box(W, H, H * 0.80)} text-align:center; font-size:{round((58 if not wide else 66) * k)}px; }}
       .blk.L, .blk.R {{ top:{round(H * (0.50 if not wide else 0.30))}px; width:{round(W * (0.62 if not wide else 0.42))}px; font-size:{round((80 if not wide else 84) * k)}px; line-height:1.05; }}
       .blk.L {{ left:{round(36 * k)}px; text-align:left; }}
-      .blk.R {{ right:{round(36 * k)}px; text-align:right; }}
+      .blk.R {{ right:{round(W * 0.12) if H > W * 1.5 else round(36 * k)}px; text-align:right; }}
       .blk.L .wd, .blk.R .wd {{ display:table; margin:0.04em 0; }}
       .blk.R .wd {{ margin-left:auto; }}
       .ic {{ display:block; font-size:{round(150 * k)}px; line-height:1; margin-bottom:{round(14 * k)}px; filter:drop-shadow(0 12px 26px rgba(0,0,0,.5)); -webkit-text-stroke:0; text-shadow:none; }}
       .blk.low .ic {{ margin:0 auto {round(14 * k)}px; }}
       .blk.R .ic {{ margin-left:auto; }}
-      #hook {{ position:absolute; left:{round(40 * k)}px; right:{round(40 * k)}px; top:{round(H * 0.075)}px; text-align:center; z-index:25; font-size:{round(min(112 * k, W * 0.9 / max(len(P["hook"]) * 0.32, 1)))}px; line-height:1.0; letter-spacing:-0.02em; }}
+      #hook {{ position:absolute; left:{round(W * 0.06)}px; right:{round(W * 0.06)}px; top:{round(H * (0.125 if H > W * 1.5 else 0.075))}px; text-align:center; z-index:25; font-size:{round(min(112 * k, W * 0.9 / max(len(P["hook"]) * 0.32, 1)))}px; line-height:1.0; letter-spacing:-0.02em; }}
       #flash {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; background:#fff; opacity:0; z-index:40; }}'''
     body = [f'      <video id="cam" class="clip full" src="assets/cam.mp4" data-start="0" data-media-start="0" data-duration="{dur:.3f}" data-track-index="1" data-has-audio="true"></video>']
     js, sounds = [], []
@@ -129,7 +130,15 @@ def build(r, replan=False, captions=True, words=None, hook=None):
                 kind = 'bx' if any(abs(w['t'] - h) < 0.02 for h in heroes) else 'key' if any(abs(w['t'] - x) < 0.02 for x in keys) else ''
                 spans.append(f'<span class="wd {kind}" data-t="{w["t"]:.3f}">{chars(w["w"].upper())}</span>')
             ic = f'<span class="ic">{bl["emoji"]}</span>' if bl.get('emoji') else ''
-            body.append(f'      <div id="b{i}" class="blk clip tx {cls}" data-start="{bl["t0"]:.3f}" data-duration="{max(bl["t1"] - bl["t0"], 0.1):.3f}" data-track-index="{10 + i % 2}">{ic}{"".join(spans)}</div>')
+            fit = ''
+            if cls in ('L', 'R'):                          # a long word beside you must fit its column (and stay clear of the app's buttons)
+                widest = max(len(w['w']) * (1.32 if 'bx' in sp else 1.25 if 'key' in sp else 1) for w, sp in zip(bl['words'], spans))
+                base = (80 if not wide else 84) * k
+                need = widest * 0.74 * base
+                col = W * (0.62 if not wide else 0.42)
+                if need > col:
+                    fit = f' style="font-size:{base * col / need:.0f}px"'
+            body.append(f'      <div id="b{i}" class="blk clip tx {cls}"{fit} data-start="{bl["t0"]:.3f}" data-duration="{max(bl["t1"] - bl["t0"], 0.1):.3f}" data-track-index="{10 + i % 2}">{ic}{"".join(spans)}</div>')
             n = sum(len(w['w']) for w in bl['words'])
             st = min(0.026, max(bl['t1'] - bl['t0'] - 0.2, 0.1) * 0.5 / max(n, 1))
             if bl.get('emoji'):

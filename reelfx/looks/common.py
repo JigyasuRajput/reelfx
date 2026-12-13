@@ -81,7 +81,8 @@ def cinema_markup(gs, dur, track, prefix):
 
 def cinema_css(W, H, y_frac=0.885):
     fs = round(min(W, H) * 0.042)
-    return f'''      .cap {{ position:absolute; left:{round(W * 0.08)}px; width:{round(W * 0.84)}px; top:{round(H * y_frac)}px; text-align:center;
+    from ..safezone import cap_box
+    return f'''      .cap {{ position:absolute; {cap_box(W, H, H * y_frac)} text-align:center;
               font-family:"Montserrat", sans-serif; font-weight:500; font-size:{fs}px; line-height:1.2; color:#f4f1ec;
               letter-spacing:0.035em; text-shadow:0 2px 10px rgba(0,0,0,.8); }}
       .cw {{ display:inline-block; margin:0 0.06em; }}'''
@@ -93,7 +94,8 @@ def clean_cap(w):
 
 def caption_css(W, H, y_frac=0.70, size_frac=0.074):
     fs = round(W * size_frac) if H > W else round(H * 0.075)
-    return f'''      .cap {{ position:absolute; left:{round(W * 0.06)}px; width:{round(W * 0.88)}px; top:{round(H * y_frac)}px; text-align:center;
+    from ..safezone import cap_box
+    return f'''      .cap {{ position:absolute; {cap_box(W, H, H * y_frac)} text-align:center;
               font-family:"Montserrat", sans-serif; font-weight:900; font-size:{fs}px; line-height:1.08; color:#fff;
               -webkit-text-stroke:{max(6, fs // 9)}px #000; paint-order:stroke fill; letter-spacing:-0.01em;
               text-shadow:0 6px 18px rgba(0,0,0,.55); transform-origin:50% 50%; }}

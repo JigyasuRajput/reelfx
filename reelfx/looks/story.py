@@ -12,6 +12,7 @@ Plan (editable): <work>/build/plan_story.json - "palette", "chapters" (t, colour
 import colorsys, html, json, os, shutil, subprocess
 from .. import project, sfx as SFX, brain
 from ..util import log
+from ..safezone import cap_box
 from .common import clean, groups
 
 PALETTES = {   # (background, accent) per chapter
@@ -92,7 +93,7 @@ def build(r, replan=False, captions=True, proofs=None, palette=None):
       .proof {{ position:absolute; z-index:20; width:{round(W * 0.58)}px; background:#fff; padding:{round(10 * k)}px; border-radius:{round(10 * k)}px;
                 box-shadow:0 {round(20 * k)}px {round(50 * k)}px rgba(0,0,0,.45); }}
       .proof img {{ display:block; width:100%; border-radius:{round(6 * k)}px; }}
-      .cap {{ position:absolute; left:{round(W * 0.06)}px; right:{round(W * 0.06)}px; top:{round(cy + ch + H * 0.035)}px; z-index:22; color:#fff;
+      .cap {{ position:absolute; {cap_box(W, H, cy + ch + H * 0.035)} z-index:22; color:#fff;
               font-family:"Montserrat", sans-serif; font-weight:800; font-size:{round(78 * k)}px; line-height:1.08; letter-spacing:-0.02em; text-transform:lowercase; }}
       .cap .w {{ display:none; }}
       .cap .cur {{ display:inline-block; width:{max(4, round(9 * k))}px; height:1.05em; background:#fff; vertical-align:-0.15em; margin-left:0.08em; opacity:0; }}'''

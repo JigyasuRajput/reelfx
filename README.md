@@ -75,7 +75,14 @@ reelfx hype my-clip.mp4        # or studio, grid, float, keynote, doodle, glass,
 
 > edit ~/Downloads/clip.mp4 for reels
 
-The agent reads the transcript, picks the template and the words, looks at the frames, fixes them and renders. [Connect your agent](docs/GUIDE.md#edit-with-claude-or-any-ai-agent-optional).
+The agent reads the transcript, picks the template and the words, looks at the frames, fixes them and renders. In Claude Code, add reelfx as a plugin (after the install above):
+
+```
+/plugin marketplace add igennova/reelfx
+/plugin install reelfx@reelfx
+```
+
+[Other agents and Claude Desktop](docs/GUIDE.md#edit-with-claude-or-any-ai-agent-optional).
 
 ## Templates
 

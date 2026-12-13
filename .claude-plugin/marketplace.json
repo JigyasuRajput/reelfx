@@ -1,0 +1,14 @@
+{
+  "name": "reelfx",
+  "owner": { "name": "igennova", "url": "https://github.com/igennova" },
+  "metadata": { "description": "reelfx: a local, AI-agent video editor for talking-head reels and shorts." },
+  "plugins": [
+    {
+      "name": "reelfx",
+      "source": "./",
+      "description": "Edit talking-head videos with templates, 3D words, captions and sound effects; Claude edits, checks the frames and renders.",
+      "category": "media",
+      "homepage": "https://github.com/igennova/reelfx"
+    }
+  ]
+}

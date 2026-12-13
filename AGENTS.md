@@ -81,6 +81,7 @@ Common flags: `--format 9:16|4:5|16:9|source`, `--start/--end` (source seconds),
 ## Rules of thumb
 
 - Keep the speaker's face clear: if a snapshot has text or 3D objects over the eyes, change the hero word timing or pick another style.
+- 9:16: no text in the red safe zones (the app's top bar, the username/caption area, the buttons column). Each build lists any in `build/safezone.json` and paints them on `snapshots/safe-zones.jpg`; fix them before rendering.
 - SFX stay under the voice (default 0.4). Don't raise them unless asked.
 - Downloaded clips: only edit footage the user has the right to use.
 - Rendering is CPU/GPU heavy (minutes). Run it in the background if your harness allows it.

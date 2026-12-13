@@ -63,7 +63,8 @@ def build(r, theme='yellow', replan=False, captions=True):
     boxes = [head_box(*alpha_at(f'{r["assets"]}/cutout.webm', t, W, H)) for t in np.linspace(0.3, max(dur - 0.5, 0.4), 5)]
     hx = float(np.median([b[0] for b in boxes])); htop = float(np.median([b[1] for b in boxes]))
     fs0 = min(H * (0.25 if H > W else 0.42), W * 0.80 / (0.47 * 6))
-    gy = min(max(htop + H * 0.02, H * 0.035 + fs0 * 0.43), H * 0.42)    # giant word centre: top half pokes out above the head
+    top0 = H * (0.125 if H > W * 1.5 else 0.035)           # on 9:16 the giant word stays below the app's top bar
+    gy = min(max(htop + H * 0.02, top0 + fs0 * 0.43), H * 0.48)    # giant word centre: top half pokes out above the head
     log(f'head x={hx:.0f} top={htop:.0f} -> giant word centre y={gy:.0f}')
 
     css, body, js, sounds = [], [], [], []
@@ -90,7 +91,7 @@ def build(r, theme='yellow', replan=False, captions=True):
         am, sc = alpha_at(f'{r["assets"]}/cutout.webm', min(b['t0'] + min(d, 1.0) / 2, dur - 0.1), W, H)
         _, top_k, _ = head_box(am, sc)
         top_k = 0.5 * top_k + 0.5 * htop                    # follow the head per beat, damped toward the median
-        gy_k = min(max(top_k + H * 0.02, H * 0.035 + fs * 0.43), H * 0.42)
+        gy_k = min(max(top_k + H * 0.02, top0 + fs * 0.43), H * 0.48)
         ww = 0.47 * fs * len(word)                          # would the head hide most of the word? then put it in front
         box = am[int((gy_k - fs * 0.36) / sc):int((gy_k + fs * 0.36) / sc), int((W - ww) / 2 / sc):int((W + ww) / 2 / sc)]
         front = box.size and float(box.mean()) > 0.6

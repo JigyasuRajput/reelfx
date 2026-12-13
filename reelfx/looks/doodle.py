@@ -17,6 +17,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_doodle.json
   doodles  [{name, t0, t1}]       name from DOODLES
   captions true/false"""
 import html, json, math, os, random, subprocess
+from ..safezone import cap_box, safe_top
 from .. import project, sfx as SFX
 from ..util import log
 from .common import clean, groups
@@ -220,7 +221,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
       .ink.dd {{ stroke-width:inherit; }}
       .hand {{ position:absolute; font-family:{FONT}; color:{INK}; line-height:1; white-space:nowrap;
                text-shadow:0 {round(4 * k)}px {round(14 * k)}px rgba(0,0,0,.5); }}
-      .cap {{ position:absolute; left:{round(W * 0.06)}px; width:{round(W * 0.88)}px; top:{round(H * (0.76 if port else 0.86))}px; text-align:center;
+      .cap {{ position:absolute; {cap_box(W, H, H * 0.86)} text-align:center;
               font-family:{FONT}; font-size:{round((84 if port else 64) * k)}px; line-height:1.15; color:#fff;
               text-shadow:0 {round(3 * k)}px 0 rgba(0,0,0,.55), 0 {round(6 * k)}px {round(18 * k)}px rgba(0,0,0,.5); }}
       .cap .w {{ display:inline-block; opacity:0; margin:0 0.08em; position:relative; }}
@@ -275,7 +276,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
         _, hx, ht, _, hn = head(a + 0.3)
         if wd.get('place') == 'behind':
             fs = min(H * (0.15 if port else 0.24), W * 0.92 / (n * 0.74))
-            top = max(ht - fs * 0.55, H * 0.02)
+            top = safe_top(W, H, max(ht - fs * 0.55, H * 0.02))
             body.append(f'      <div id="hw{i}" class="clip hand" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{3 + i % 2}" '
                         f'style="left:0;width:{W}px;text-align:center;top:{top:.0f}px;font-size:{fs:.0f}px">{html.escape(wd["text"])}</div>')
             js += [f'tl.fromTo("#hw{i}", {{clipPath:"inset(0 100% 0 0)", rotation:-3}}, {{clipPath:"inset(0 0% 0 0)", rotation:-3, duration:0.4, ease:"power1.out"}}, {a:.3f});']
@@ -283,7 +284,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
             fs = min((96 if port else 84) * k, W * 0.5 / (n * 0.55))
             side = 'L' if hx > W / 2 else 'R'
             x = W * 0.05 if side == 'L' else W * 0.95 - n * fs * 0.58
-            y = max(ht - fs * 0.2, H * 0.06)
+            y = safe_top(W, H, max(ht - fs * 0.2, H * 0.06))
             ax0, ax1 = (x + n * fs * 0.5, hx - W * 0.12) if side == 'L' else (x + n * fs * 0.08, hx + W * 0.12)
             late.append(f'      <div id="hw{i}" class="clip hand" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{30 + i % 2}" '
                         f'style="left:{x:.0f}px;top:{y:.0f}px;font-size:{fs:.0f}px;transform:rotate({-5 if side == "L" else 5}deg)">{html.escape(wd["text"])}</div>')

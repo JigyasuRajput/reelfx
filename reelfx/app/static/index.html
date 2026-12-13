@@ -202,6 +202,11 @@
   .frame video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:0; box-shadow:none; max-height:none; }
   .frame.fit video { object-fit:contain; }
   .live { position:absolute; inset:0; pointer-events:none; --k:calc(100cqw / 1080); }
+  .sz { position:absolute; inset:0; pointer-events:none; display:none; z-index:6; }
+  .sz.on { display:block; }
+  .sz i { position:absolute; background:#ff3b3b3d; outline:1px dashed #ff6b6b99; outline-offset:-1px; }
+  .sz i.am { background:#ffd23b26; outline-color:#ffd23b88; }
+  .sz span { position:absolute; left:6px; top:4px; font:600 10px/1.2 Inter, sans-serif; color:#fff; text-shadow:0 1px 3px #000; }
   .lc { position:absolute; left:6%; right:6%; text-align:center; line-height:1.1; }
   .lc .w { display:inline-block; margin:0 .12em; transition:color .08s, background .08s, opacity .08s, transform .12s; }
   .lc.bold { font:900 calc(74 * var(--k)) Montserrat; text-transform:uppercase; color:#fff; -webkit-text-stroke:calc(5 * var(--k)) #000; paint-order:stroke fill; }
@@ -340,10 +345,10 @@
       </div>
       <div class="player" id="player" style="display:none">
         <div class="seg vtabs" id="vtabs" style="display:none"><button class="on" id="vtSrc" onclick="showVid('src')">Live</button><button id="vtPv" onclick="showVid('pv')" style="display:none">Preview</button><button id="vtOut" onclick="showVid('out')" style="display:none">Export</button></div>
-        <div class="vwrap"><div class="frame" id="frame" onclick="togglePlay()"><video id="srcVid" playsinline></video><div class="bigplay" id="bigplay">▶</div><div class="live" id="live"></div><div class="liveHint" id="liveHint">Live preview · captions appear after Analyze speech</div></div>
+        <div class="vwrap"><div class="frame" id="frame" onclick="togglePlay()"><video id="srcVid" playsinline></video><div class="bigplay" id="bigplay">▶</div><div class="live" id="live"></div><div class="sz" id="sz"><i style="left:0;top:0;width:100%;height:11.5%"><span>App top bar</span></i><i style="left:0;top:79%;width:100%;height:21%"><span>Username, caption, audio</span></i><i style="left:88.5%;top:45%;width:11.5%;height:34%"><span>♥</span></i><i class="am" style="left:0;top:65%;width:88.5%;height:14%"><span>Expanded caption</span></i></div><div class="liveHint" id="liveHint">Live preview · captions appear after Analyze speech</div></div>
           <video id="pvVid" controls playsinline loop style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video>
           <video id="outVid" controls playsinline style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video></div>
-        <div class="stageBar"><button class="btn sm" id="playBtn" onclick="togglePlay()">Play</button><span class="meta" id="meta"></span>
+        <div class="stageBar"><button class="btn sm" id="playBtn" onclick="togglePlay()">Play</button><button class="btn ghost sm" id="szBtn" onclick="toggleSZ()" title="Where Reels, TikTok and Shorts cover your video with their buttons and text">Safe zones</button><span class="meta" id="meta"></span>
           <a class="btn sm" id="dl" download style="display:none">Download MP4</a></div>
         <div class="pvstrip" id="pvStrip"></div>
       </div>
@@ -505,9 +510,11 @@ function fitFrame() {                                    // the preview frame ta
   const f = $('frame'), [a, b] = S.format.split(':').map(Number); if (!f) return;
   const box = f.parentElement.getBoundingClientRect(); let h = box.height, w = h * a / b;
   if (w > box.width) { w = box.width; h = w * b / a; }
-  f.style.width = w + 'px'; f.style.height = h + 'px';
+  f.style.width = w + 'px'; f.style.height = h + 'px'; szShow();
 }
 window.addEventListener('resize', fitFrame);
+function toggleSZ() { const on = !$('sz').classList.contains('on'); $('sz').classList.toggle('on', on); $('szBtn').classList.toggle('on', on); }
+function szShow() { const v = S.format === '9:16'; $('szBtn').style.display = v ? '' : 'none'; if (!v) { $('sz').classList.remove('on'); $('szBtn').classList.remove('on'); } }
 function togglePlay() { const v = $('srcVid'); showVid('src'); v.paused ? v.play() : v.pause(); }
 // live captions: the chosen style(s) drawn on the preview, synced to the words
 function liveGroups() {

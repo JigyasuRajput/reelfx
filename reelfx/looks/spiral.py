@@ -15,6 +15,7 @@ import html, json, os
 from .. import project, sfx as SFX, brain
 from ..util import log
 from .common import clean, groups
+from ..safezone import cap_box
 
 PALETTES = {   # strand colours (3), accent for the lit caption word / glow, extrusion colour
     'ice':    dict(strands=('#7fe8ff', '#ffffff', '#5c8bff'), accent='#7fe8ff', depth='#0b3a5c'),
@@ -63,7 +64,7 @@ def place(cut, h, fs, W, H, port, row):
         m = al if m is None else np.maximum(m, al)
     tw = min(W * 0.92, max(len(h['text']), 2) * 0.52 * fs)
     x0, x1 = int((W - tw) / 2 / sc), int((W + tw) / 2 / sc)
-    lo, hi = fs * 0.62 + H * 0.04, H * (0.66 if port else 0.6)
+    lo, hi = fs * 0.62 + H * (0.135 if port else 0.04), H * (0.6 if port else 0.6)
     best = None
     for cy in np.arange(lo, hi, H * 0.01):
         y0, y1 = int((cy - fs * 0.42) / sc), int((cy + fs * 0.42) / sc)
@@ -114,7 +115,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
                    -webkit-text-fill-color:transparent; }}
       #flash {{ position:absolute; inset:0; background:radial-gradient(circle at 50% 30%, #ffffff, {C["accent"]}66 55%, transparent 80%);
                 opacity:0; z-index:40; mix-blend-mode:screen; pointer-events:none; }}
-      .cap {{ position:absolute; left:{round(W * 0.07)}px; right:{round(W * 0.07)}px; top:{round(H * (0.76 if port else 0.82))}px; text-align:center; z-index:50;
+      .cap {{ position:absolute; {cap_box(W, H, H * 0.82)} text-align:center; z-index:50;
               font-family:"Montserrat", sans-serif; font-weight:800; font-size:{round((60 if port else 52) * k)}px; line-height:1.12; color:#fff;
               text-shadow:0 {round(3 * k)}px {round(16 * k)}px rgba(0,0,0,.7), 0 0 {round(2 * k)}px rgba(0,0,0,.9); }}
       .cap .w {{ display:inline-block; margin:0 0.12em; }}''']

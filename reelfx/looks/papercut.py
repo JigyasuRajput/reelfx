@@ -23,6 +23,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_papercut.json
   captions true/false
 Edit it, then re-run without --replan. Delete it (or --replan) to regenerate."""
 import html, json, math, os, random, subprocess
+from ..safezone import safe_top
 from .. import project, sfx as SFX, brain
 from ..util import log
 from .common import clean, groups, score, STOP
@@ -108,9 +109,9 @@ def word_box(text, place, L, W, H, head_top=None):
     if place == 'behind':
         fs = min(H * (0.12 if L['port'] else 0.19), W * 0.88 / (n * 0.92))
         top = (head_top if head_top is not None else H * 0.25) - fs * 0.38
-        return fs, max(top, H * 0.025)
+        return fs, safe_top(W, H, max(top, H * 0.025))
     fs = min(H * (0.09 if L['port'] else 0.15), W * 0.86 / (n * 0.92))
-    return fs, max(L['card']['y'] - fs * 0.62, H * 0.012)
+    return fs, safe_top(W, H, max(L['card']['y'] - fs * 0.62, H * 0.012))
 
 
 def torn(seed, amp=1.1, n=30, ends=None):
@@ -415,7 +416,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
                    font-family:"Montserrat", sans-serif; font-weight:800; font-size:{round((56 if L["port"] else 46) * k)}px; line-height:1.12; letter-spacing:-0.01em;
                    filter:drop-shadow(0 {round(6 * k)}px {round(6 * k)}px rgba(30,20,10,.3)); }}
       .strip .w {{ background:linear-gradient({pal["marker"]}, {pal["marker"]}) no-repeat 0 88% / 0% 46%; padding:0 0.05em; }}
-      .tape {{ position:absolute; left:{round(W * 0.06)}px; top:{round(H * 0.022)}px; background:{pal["tape"]}; color:{pal["ink"]};
+      .tape {{ position:absolute; left:{round(W * 0.06)}px; top:{round(safe_top(W, H, H * 0.022))}px; background:{pal["tape"]}; color:{pal["ink"]};
                font-family:"JBMono", monospace; font-weight:800; font-size:{round(30 * k)}px; letter-spacing:0.08em; padding:{round(10 * k)}px {round(26 * k)}px;
                clip-path:{torn(21, ends=(5, 0))}; transform:rotate(-3deg); }}
       .mark {{ position:absolute; overflow:visible; }}

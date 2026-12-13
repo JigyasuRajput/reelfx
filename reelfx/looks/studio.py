@@ -14,6 +14,7 @@ Every hero moment becomes one designed element, chosen by what is being said:
 Plan (editable): <work>/build/plan_studio.json - "elements" (type, t0, t1, text, kicker, sub, side), "zoom" (punch-ins).
 Delete it or pass --replan to regenerate."""
 import html, json, os, re
+from ..safezone import cap_box, safe_top
 from .. import project, sfx as SFX
 from ..util import log
 from .common import clean, groups, STOP
@@ -212,7 +213,7 @@ def build(r, replan=False, captions=True, words=None, card=None, grid=False):
       #push {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; }}
       #vig {{ background:radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 58%, rgba(0,0,0,.42) 100%); z-index:9; }}
       .u {{ font-family:"Unbounded", sans-serif; color:#fff; }}
-      .cap {{ position:absolute; left:{round(W * 0.06)}px; right:{round(W * 0.06)}px; top:{round(H * (0.80 if port else 0.83))}px; text-align:center; z-index:20;
+      .cap {{ position:absolute; {cap_box(W, H, H * 0.83)} text-align:center; z-index:20;
               font-weight:500; font-size:{round((44 if port else 40) * k)}px; letter-spacing:0.005em; text-shadow:0 2px 12px rgba(0,0,0,.55); }}
       .cap .w {{ color:rgba(255,255,255,.38); }}
       #fg {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; transform-origin:50% 100%; z-index:3; }}
@@ -261,7 +262,9 @@ def build(r, replan=False, captions=True, words=None, card=None, grid=False):
             if grid and on_set:                         # the camera pulls back on the grid: the head sits lower
                 head_top, neck = H - (H - head_top) * PULL, H - (H - neck) * PULL
             fs = round(min(W * 0.80 / max(len(e['text']) * 0.92, 1), H * 0.24))   # Unbounded 800 is wide; leave room for the push
-            top = max(round(head_top + (neck - head_top) * 0.15 - fs * 0.55), round(H * 0.04) + (round(60 * k) if e.get('kicker') else 0))   # the kicker line stays in frame
+            top = round(safe_top(W, H, max(round(head_top + (neck - head_top) * 0.15 - fs * 0.55), round(H * 0.04) + (round(60 * k) if e.get('kicker') else 0))))   # the kicker line stays in frame
+            if e.get('kicker'):                         # the kicker line sits above the word: it too stays below the app's top bar
+                top = round(safe_top(W, H, top - round(52 * k) - H * 0.01) + round(52 * k) + H * 0.01)
             kick = f'<div class="kick u">{html.escape(e.get("kicker", ""))}</div>' if e.get('kicker') else ''
             ink = '' if on_set or bright(f'{A}/cam.mp4', a + 0.5, top, top + fs, W, H) < 0.62 else ';color:#141416;text-shadow:none'   # bright wall -> dark letters
             if kick and ink:

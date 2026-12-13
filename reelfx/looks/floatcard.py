@@ -16,6 +16,7 @@ import html, json, os, subprocess
 from .. import project, sfx as SFX, brain
 from ..util import log
 from .common import clean, groups
+from ..safezone import cap_box
 
 LOOKS = {   # base gradient (top, bottom) + three drifting blobs + accent for words and the lit caption word
     'green': dict(base=('#03140c', '#0a3a22'), blobs=('#1fd17a', '#b6ff5c', '#0a9f7a'), accent='#b6ff5c'),
@@ -96,10 +97,10 @@ def build(r, replan=False, captions=True, words=None):
     from .papercut import library_sounds, cue
     lib = library_sounds(A, SFX.write_all(A), SOUNDS, 'float')
     # the frame: a 4:5 glass card in portrait, as big as leaves room for captions; centred a little high
-    fh = H * (0.56 if port else 0.78); fw = fh * 0.8
+    fh = H * (0.5 if port else 0.78); fw = fh * 0.8
     if fw > W * 0.82:
         fw = W * 0.82; fh = fw / 0.8
-    fx, fy = (W - fw) / 2, H * (0.45 if port else 0.47) - fh / 2
+    fx, fy = (W - fw) / 2, H * (0.415 if port else 0.47) - fh / 2
     rad = round(44 * k)
     cap_top = round(fy + fh + H * 0.045) if port else round(H * 0.86)
     css = [f'''      @font-face {{ font-family:"Unbounded"; src:url("assets/fonts/Unbounded.ttf"); font-weight:200 900; }}
@@ -120,7 +121,7 @@ def build(r, replan=False, captions=True, words=None):
       .gw .face {{ position:relative; white-space:nowrap; font-family:"Unbounded", sans-serif; font-weight:900; line-height:1; letter-spacing:-0.02em;
                    background:linear-gradient(115deg, rgba(255,255,255,.95) 0%, rgba(255,255,255,.35) 32%, rgba(255,255,255,.9) 46%, rgba(255,255,255,.28) 62%, rgba(255,255,255,.75) 100%);
                    background-size:260% 100%; background-position:100% 0; -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; }}
-      .cap {{ position:absolute; left:{round(W * 0.07)}px; right:{round(W * 0.07)}px; top:{cap_top}px; text-align:center; z-index:20;
+      .cap {{ position:absolute; {cap_box(W, H, cap_top)} text-align:center; z-index:20;
               font-family:"Montserrat", sans-serif; font-weight:800; font-size:{round(58 * k)}px; line-height:1.12; color:rgba(255,255,255,.55);
               text-shadow:0 {round(3 * k)}px {round(18 * k)}px rgba(0,0,0,.55); }}
       .cap .w {{ display:inline-block; margin:0 0.12em; }}
@@ -170,7 +171,7 @@ def build(r, replan=False, captions=True, words=None):
         avail = W * (0.86 if port else 0.42)
         fs = round(min(H * (0.105 if port else 0.15), avail / (max(len(h['text']), 2) * 0.98)))
         if port:
-            top = round(max(H * 0.06, fy + fh * 0.1 - fs * 1.15 + H * 0.02))
+            top = round(max(H * 0.125, fy + fh * 0.1 - fs * 1.15 + H * 0.02))
             left_style = ''
         else:
             side = 1 if i % 2 == 0 else -1           # the frame slides to one side, the word takes the other

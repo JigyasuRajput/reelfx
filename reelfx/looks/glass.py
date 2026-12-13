@@ -24,6 +24,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_glass.json
   icons    [{emoji, t0, t1, side}]
   captions true/false"""
 import html, json, math, os, random, re, subprocess
+from ..safezone import safe_top
 from .. import project, sfx as SFX
 from ..util import log
 from .common import clean, groups
@@ -196,7 +197,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
       .pill .glass {{ position:relative; display:inline-block; max-width:{round(W * 0.88)}px; padding:{px(16)} {px(36)}; border-radius:{px(34)};
                       font-family:"Montserrat", sans-serif; font-weight:700; font-size:{round((50 if L["port"] else 42) * k)}px; line-height:1.15; color:#fff; }}
       .pill .w {{ opacity:.42; }}
-      .chip {{ left:{round(W * 0.06)}px; top:{round(H * 0.032)}px; padding:{px(12)} {px(26)} {px(12)} {px(22)}; border-radius:99px;
+      .chip {{ left:{round(W * 0.06)}px; top:{round(safe_top(W, H, H * 0.032))}px; padding:{px(12)} {px(26)} {px(12)} {px(22)}; border-radius:99px;
                font-family:"Unbounded", sans-serif; font-weight:600; font-size:{round(26 * k)}px; color:#fff; letter-spacing:0.08em; }}
       .chip i {{ display:inline-block; width:{px(14)}; height:{px(14)}; border-radius:50%; background:{pal["accent"]}; box-shadow:0 0 {px(16)} {pal["glow"]};
                  margin-right:{px(12)}; vertical-align:middle; }}
@@ -251,10 +252,10 @@ def build(r, replan=False, captions=True, words=None, palette=None):
         a, z = wd['t0'], wd['t1']
         if place == 'behind':
             fs = min(H * (0.13 if L['port'] else 0.2), W * 0.9 / (n * 0.86))
-            top = max(head(a + 0.3)[2] - fs * 0.5, H * 0.03)
+            top = safe_top(W, H, max(head(a + 0.3)[2] - fs * 0.5, H * 0.03))
         else:
             fs = min(H * (0.085 if L['port'] else 0.13), W * 0.86 / (n * 0.86))
-            top = max(Pn['y'] - fs * 0.72, H * 0.01) if scene_at(a + 0.05) != 'slab' else H * 0.04
+            top = safe_top(W, H, max(Pn['y'] - fs * 0.72, H * 0.01) if scene_at(a + 0.05) != 'slab' else H * 0.04)
         hgt = fs * 1.35
         svg = (f'<svg id="gw{i}" class="clip gword" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{(7 + i % 2) if place == "behind" else (30 + i % 2)}" '
                f'width="{W}" height="{hgt:.0f}" viewBox="0 0 {W} {hgt:.0f}" style="top:{top:.0f}px">'
