@@ -321,7 +321,35 @@ class H(BaseHTTPRequestHandler):
                 for k in ('start', 'end'):
                     if o.get(k) not in (None, ''):
                         args += [f'--{k}', str(float(o[k]))]
+                os.makedirs(os.path.join(project_dir(pid), 'plan'), exist_ok=True)   # where the transcript starts, for word fixes
+                json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0},
+                          open(os.path.join(project_dir(pid), 'plan', 'trim.json'), 'w'))
                 return self.send_json({'job': new_job('analyze', pid, args, after=lambda: plan_summary(pid))})
+            if p == '/api/word':                                    # fix a word whisper misheard; every template's captions use it
+                o = self.body(); pid = o['id']
+                w = re.sub(r'\s+', ' ', str(o.get('w') or '')).strip()
+                if not w or len(w) > 60:
+                    return self.send_json({'error': 'Type the word (up to 60 characters).'}, 400)
+                d = project_dir(pid); inp, meta = input_file(pid)
+                ws_f = os.path.join(d, 'plan', 'build', 'words_src.json')
+                if not os.path.exists(ws_f):
+                    return self.send_json({'error': 'Analyze the video first.'}, 400)
+                ws = json.load(open(ws_f)); i = int(o.get('i', -1))
+                if not 0 <= i < len(ws):
+                    return self.send_json({'error': 'No such word.'}, 400)
+                tf = os.path.join(d, 'plan', 'trim.json')
+                off = float(json.load(open(tf)).get('start') or 0) if os.path.exists(tf) else 0.0
+                t0, t1 = round(ws[i]['t0'] + off, 3), round(ws[i]['t1'] + off, 3)
+                ff = inp + '.fixes.json'
+                fixes = json.load(open(ff)) if os.path.exists(ff) else []
+                old = ws[i]['w']
+                same = [x for x in fixes if min(t1, x['t1']) - max(t0, x['t0']) > 0.5 * min(t1 - t0, x['t1'] - x['t0'])]
+                frm = same[0].get('from', old.strip()) if same else old.strip()       # keep what whisper first heard
+                fixes = [x for x in fixes if x not in same] + [dict(t0=t0, t1=t1, w=w, **{'from': frm})]
+                json.dump(sorted(fixes, key=lambda x: x['t0']), open(ff, 'w'), indent=1, ensure_ascii=False)
+                ws[i]['w'] = old[:len(old) - len(old.lstrip())] + w
+                json.dump(ws, open(ws_f, 'w'), indent=0)
+                return self.send_json({'ok': True, 'w': w})
             if p == '/api/render':
                 o = self.body(); pid = o['id']; t = BY_ID[o['template']]
                 if t['id'] == 'custom' and o.get('captions') is False:
@@ -351,8 +379,8 @@ class H(BaseHTTPRequestHandler):
                     args += ['--card', o['card']]
                 if o.get('palette') and 'palette' in t['opts']:
                     args += ['--palette', o['palette']]
-                if o.get('words') or o.get('card') or o.get('hook'):
-                    args.append('--replan')
+                if o.get('words') or o.get('card') or o.get('hook') or os.path.exists(inp + '.fixes.json'):
+                    args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
                 if live:
                     wrel = os.path.relpath(work, project_dir(pid)).replace(os.sep, '/')

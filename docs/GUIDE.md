@@ -26,7 +26,7 @@ reelfx app
 
 This opens a CapCut-style editor in your browser at `http://127.0.0.1:8765`.
 1. Drop a video.
-2. Analyze the speech. The transcript appears; tap words to make them hero words.
+2. Analyze the speech. The transcript appears; tap words to make them hero words. If Whisper misheard a word, double-click it, type the right spelling and press Enter: every template's captions use your fix (it's saved next to the video, so it stays when you trim or switch templates).
 3. Pick a template from the gallery.
 4. Choose the format, colour grade, captions and smart SFX/VFX.
 5. Export, and download the MP4.

@@ -191,6 +191,8 @@
   .transcript { max-height:150px; overflow:auto; font-size:12.5px; line-height:1.85; color:var(--muted); padding:9px 10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; }
   .transcript span { cursor:pointer; border-radius:4px; padding:1px; } .transcript span:hover { color:var(--text); background:var(--hover); }
   .transcript span.hero { color:#000; background:#fafafa; }
+  .transcript span.fixed { text-decoration:underline dotted; text-underline-offset:3px; }
+  .transcript input.wedit { font:inherit; color:var(--text); background:var(--hover); border:1px solid #fafafa; border-radius:4px; padding:0 3px; outline:none; }
 
   .bottom { height:44px; flex:none; border-top:1px solid var(--line); display:flex; align-items:center; gap:12px; padding:0 16px; background:var(--bg); }
   .bar { flex:1; max-width:520px; height:3px; background:#1f1f1f; border-radius:99px; overflow:hidden; }
@@ -386,7 +388,7 @@
         <div id="trBox" style="display:none;margin-top:8px"><div class="transcript" id="transcript"></div><div class="muted" id="brainHint"></div></div>
         <div class="err" id="leftErr"></div>
       </div>
-      <div class="field" id="optWords"><span>Hero words</span><div class="chips" id="chips"><input id="chipIn" placeholder="Add a word…"></div><div class="muted">Tap words in the transcript, or leave empty for auto.</div></div>
+      <div class="field" id="optWords"><span>Hero words</span><div class="chips" id="chips"><input id="chipIn" placeholder="Add a word…"></div><div class="muted">Tap words in the transcript, or leave empty for auto. Double-click a word to fix its spelling.</div></div>
       <div class="field" id="optHook" style="display:none"><span>Hook title</span><input type="text" id="hook" placeholder="CREATIVE MIND VS SMART MIND"></div>
       <div class="field" id="optCard" style="display:none"><span>Story-sticker question</span><input type="text" id="card" placeholder="Which monitor do you suggest?"></div>
       <div class="field" id="optPalette" style="display:none"><span>Background colours</span><select id="palette"><option value="">Auto</option><option>royal</option><option>sunset</option><option>mint</option><option>mono</option></select></div>
@@ -774,6 +776,30 @@ function renderChips() {
   document.querySelectorAll('#transcript span').forEach(s => s.classList.toggle('hero', S.words.includes(norm(s.textContent))));
 }
 function toggleWord(w) { w = norm(w); if (!w) return; S.words = S.words.includes(w) ? S.words.filter(x => x !== w) : [...S.words, w]; renderChips(); }
+// double-click a transcript word to fix what whisper misheard: saved with the video, every template's captions use it
+function editWord(s) {
+  if (s.querySelector('input')) return;
+  const old = s.textContent, inp = document.createElement('input');
+  inp.className = 'wedit'; inp.value = old; inp.style.width = Math.max(old.length + 3, 5) + 'ch';
+  s.textContent = ''; s.appendChild(inp); inp.focus(); inp.select();
+  let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true;
+    const w = inp.value.replace(/\s+/g, ' ').trim(); s.textContent = old;
+    if (!save || !w || w === old) return;
+    try {
+      await api('/api/word', { id:S.project.id, i:+s.dataset.i, w });
+      s.textContent = w; s.classList.add('fixed');
+      const o = norm(old), n = norm(w);
+      if (o && S.words.includes(o)) S.words = [...new Set(S.words.map(x => x === o ? n : x))];
+      if (S.timed[+s.dataset.i]) S.timed[+s.dataset.i].w = w;
+      S.fixRev = (S.fixRev || 0) + 1; renderChips(); setStage('Word fixed. The preview updates with it.', 0);
+    } catch (e) { $('leftErr').textContent = e.message; }
+  };
+  inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  inp.onblur = () => finish(true);
+  inp.onclick = inp.ondblclick = (e) => e.stopPropagation();
+}
 $('chipIn').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { toggleWord(e.target.value); e.target.value = ''; } };
 
 const drop = $('drop'), canvas = $('canvas');
@@ -859,8 +885,10 @@ async function analyze(done) {
     const { job } = await api('/api/analyze', { id:S.project.id, ...trim() });
     watch(job, (res) => {
       S.analyzed = true; S.timed = res.timed || []; $('trBox').style.display = '';
-      $('transcript').innerHTML = res.words.map(w => `<span>${w.replace(/</g, '&lt;')}</span>`).join(' ');
-      document.querySelectorAll('#transcript span').forEach(s => s.onclick = () => toggleWord(s.textContent));
+      $('transcript').innerHTML = res.words.map((w, i) => `<span data-i="${i}" title="Click: hero word · Double-click: fix the spelling">${w.replace(/</g, '&lt;')}</span>`).join(' ');
+      document.querySelectorAll('#transcript span').forEach(s => {      // click: hero word; double-click: fix it (the click waits so a double-click doesn't toggle twice)
+        s.onclick = () => { if (s.querySelector('input')) return; clearTimeout(s._t); s._t = setTimeout(() => toggleWord(s.textContent), 220); };
+        s.ondblclick = () => { clearTimeout(s._t); editWord(s); }; });
       const e = res.edl;
       if (!S.words.length && e.heroes) S.words = [...new Set(e.heroes.map(h => h.word))].slice(0, 4);
       renderChips(); drawTl();
@@ -923,7 +951,7 @@ function exportBody() {
   return { id:S.project.id, template:S.tpl.id, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
     hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null,
-    captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), cut:$('cutSw').classList.contains('on') };
+    captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
 }
 async function exportVideo() {
   if (!S.project || !S.tpl) return;

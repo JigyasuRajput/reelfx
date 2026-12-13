@@ -13,8 +13,10 @@ FORMATS = {'9:16': (1080, 1920), '16:9': (1920, 1080), '4:5': (1080, 1350)}
 # ---------------------------------------------------------------- transcription
 def transcribe(src, b):
     wav, out = f'{b}/src.wav', f'{b}/words_src.json'
-    if not fresh(wav, src):
+    wkey = f'{b}/src.wav.key'                            # which file the audio came from (trimmed or the whole video)
+    if not (fresh(wav, src) and os.path.exists(wkey) and open(wkey).read() == src):
         run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '16000', wav])
+        open(wkey, 'w').write(src)
     if not fresh(out, wav):
         # shared cache: the same audio is only ever transcribed once (analyze, preview, export, any template)
         import hashlib, shutil
@@ -46,6 +48,38 @@ def transcribe(src, b):
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         shutil.copy(out, cache)
     return json.load(open(out))
+
+
+def apply_fixes(words, src, off=0.0):
+    """Your corrections of misheard words (<video>.fixes.json, written by the app when you double-click a word):
+    [{"t0", "t1", "from", "w"}] in seconds of the full video. Whisper's timings shift a little between runs (another
+    trim, another template), so the fix goes to the nearby word that still reads `from` (or already reads `w`);
+    failing that, to the word it overlaps most. Whisper's timing stays."""
+    f = src + '.fixes.json'
+    if not words or not os.path.exists(f):
+        return False
+    key = lambda t: re.sub(r"[^\w'$%-]", '', t).lower()
+    changed = False
+    for fx in json.load(open(f)):
+        a, z = fx['t0'] - off, fx['t1'] - off
+        mid = (a + z) / 2
+        near = [w for w in words if w['t1'] > a - 0.8 and w['t0'] < z + 0.8]
+        same = [w for w in near if key(w['w']) in (key(fx.get('from', '')), key(fx['w'])) and key(w['w'])]
+        if same:
+            best = min(same, key=lambda w: abs((w['t0'] + w['t1']) / 2 - mid))
+        else:
+            best, ov = None, 0.0
+            for w in near:
+                o = min(z, w['t1']) - max(a, w['t0'])
+                if o > ov:
+                    best, ov = w, o
+            if best is not None and ov < 0.5 * min(z - a, best['t1'] - best['t0']):
+                best = None
+        if best is not None:
+            new = best['w'][:len(best['w']) - len(best['w'].lstrip())] + fx['w']
+            changed |= new != best['w']
+            best['w'] = new
+    return changed
 
 
 def loudness(wav, hop=0.01):
@@ -350,7 +384,7 @@ def alpha_at(path, t, W, H, scale=8):
 
 # ---------------------------------------------------------------- entry point
 def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=None, smart=False, lock=False):
-    src = os.path.abspath(src)
+    src = orig = os.path.abspath(src)
     b, assets = f'{work}/build', f'{work}/assets'
     os.makedirs(b, exist_ok=True); os.makedirs(assets, exist_ok=True)
     if start is not None or end is not None:            # work on a sub-range of the source
@@ -367,6 +401,8 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
         fmt = '9:16' if info['h'] >= info['w'] else '16:9'
     W, H = FORMATS[fmt]
     words = transcribe(src, b) if info['audio'] else []
+    if apply_fixes(words, orig, float(start or 0)):     # words you corrected in the app
+        json.dump(words, open(f'{b}/words_src.json', 'w'), indent=0)
     cuts = []
     if smart and words:                                 # editor brain: drop fillers and retakes, then cut those spans out
         from .brain import smart_cut
