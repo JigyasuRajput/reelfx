@@ -313,7 +313,7 @@
           <p>Talking heads, podcasts, vlogs. MP4 or MOV.</p>
           <span class="btn">Choose file</span>
         </div>
-        <div class="trust"><span>Runs on your Mac</span><span>·</span><span>Nothing uploaded</span><span>·</span><span>No watermark</span></div>
+        <div class="trust"><span>Runs on your computer</span><span>·</span><span>Nothing uploaded</span><span>·</span><span>No watermark</span></div>
       </div>
       <div class="player" id="player" style="display:none">
         <div class="seg vtabs" id="vtabs" style="display:none"><button class="on" id="vtSrc" onclick="showVid('src')">Live</button><button id="vtPv" onclick="showVid('pv')" style="display:none">Preview</button><button id="vtOut" onclick="showVid('out')" style="display:none">Export</button></div>
@@ -410,7 +410,7 @@ const GLOW = [['focus','Focus blur','room blurs, you stay sharp'],['bgcolor','Co
 const OVER = [['light leak','Light leak'],['confetti','Confetti'],['glitch','Glitch'],['speed lines','Speed lines']];
 const MOTION = [['zoom','Punch zoom','push in'],['shake','Shake','impact'],['bw','Black & white','mood']];
 const COL = new Proxy({}, { get: () => '#e5e5e5' });   // monochrome UI: every effect tag is the same light grey
-const ICON = { hype:'✸', keynote:'◐', doodle:'✎', glass:'◈', papercut:'✂', custom:'✦', studio:'◆', grid:'▦', float:'◇', scenes:'▣', story:'▤', creator:'⚡', signature:'■', punchy:'●' };
+const ICON = { hype:'✸', keynote:'◐', doodle:'✎', glass:'◈', papercut:'✂', custom:'✦', studio:'◆', grid:'▦', float:'◇', spiral:'꩜', scenes:'▣', story:'▤', creator:'⚡', signature:'■', punchy:'●' };
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });

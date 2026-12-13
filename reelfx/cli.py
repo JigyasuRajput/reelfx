@@ -143,6 +143,11 @@ def main(argv=None):
     fl.add_argument('--words', help='hero words for the 3D glass titles, comma-separated (default: picked by the editor brain)')
     fl.add_argument('--no-captions', action='store_true')
 
+    sp = sub.add_parser('spiral', help='your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing 3D spiral lines wind round them (in front of and behind you)'); common(sp)
+    sp.add_argument('--words', help='hero words for the 3D titles, comma-separated (default: picked by the editor brain)')
+    sp.add_argument('--palette', choices=['ice', 'neon', 'gold', 'lime'], help='spiral and glow colours (default: ice)')
+    sp.add_argument('--no-captions', action='store_true')
+
     cu = sub.add_parser('custom', help='your full video + caption style + effects on the whole video or on time ranges (edits.json)'); common(cu)
     cu.add_argument('--edits', help='edits JSON file (see reelfx/looks/compose.py); default: captions only')
     cu.add_argument('--captions-style', default='bold', help='caption style when no --edits: ' + ' | '.join(['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'neon', 'pop', 'none']))
@@ -403,6 +408,19 @@ def main(argv=None):
         from .looks import papercut
         times = papercut.build(r, replan=a.replan, captions=not a.no_captions, palette=a.palette,
                                words=[w.strip() for w in a.words.split(',')] if a.words else None)
+        smart_cues(r, a, work)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'spiral':                        # your own footage + the cutout (words and far strands go behind you)
+        r = prep.prepare(a.input, work, a.format, cut=not a.no_cut, start=a.start, end=a.end, smart=a.smart)
+        from .looks import spiral
+        times = spiral.build(r, replan=a.replan, captions=not a.no_captions, palette=a.palette,
+                             words=[w.strip() for w in a.words.split(',')] if a.words else None)
         smart_cues(r, a, work)
         project.check(work)
         log('snapshots ->', project.snapshot(work, times))
