@@ -3,7 +3,7 @@
   reelfx app            -> http://127.0.0.1:8765  (drop a video, pick a template, tweak, export)
 
 Everything runs on this machine. Projects live in ~/.reelfx/projects/<id>/. Each edit is the normal reelfx command
-run as a background job; the page polls its progress. Template previews come from ~/.reelfx/previews/<id>.mp4."""
+run as a background job; the page polls its progress. Template previews come from ~/.reelfx/previews/<id>.mp4, else the bundled reelfx/assets/previews/."""
 import json, mimetypes, os, re, shutil, subprocess, sys, threading, time, uuid, webbrowser
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs, unquote
@@ -13,7 +13,17 @@ ROOT = os.path.dirname(PKG)
 from ..util import SELF, probe
 HOME = os.path.expanduser('~/.reelfx')
 PROJ = os.path.join(HOME, 'projects')
-PREV = os.path.join(HOME, 'previews')
+PREV = os.path.join(HOME, 'previews')                  # previews you rendered yourself (reelfx previews CLIP) win
+PREV_BUNDLED = os.path.join(PKG, 'assets', 'previews')  # the ones that ship with reelfx, so a fresh install has them too
+
+
+def prev_file(name, sub=''):
+    """A preview clip: yours if you made one, else the bundled one (None if neither)."""
+    for d in (PREV, PREV_BUNDLED):
+        f = os.path.join(d, sub, os.path.basename(name))
+        if os.path.exists(f):
+            return f
+    return None
 STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
 # id, name, command, what it is for (Claude reads this too), options the panel shows, default format.
@@ -208,13 +218,13 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/templates':
                 return self.send_json([dict(id=t['id'], name=t['name'], desc=t['desc'], opts=t['opts'], fmt=t['fmt'], tag=t['tag'], cats=t.get('cats', []), palettes=t.get('palettes'),
                                             speed='fast' if t['id'] in FAST else 'pro',
-                                            preview=f'/preview/{t["id"]}.mp4' if os.path.exists(os.path.join(PREV, t['id'] + '.mp4')) else None) for t in TEMPLATES])
+                                            preview=f'/preview/{t["id"]}.mp4' if prev_file(t['id'] + '.mp4') else None) for t in TEMPLATES])
             if p.startswith('/fonts/'):
                 return self.send_file(os.path.join(PKG, 'assets', 'fonts', os.path.basename(unquote(p))))
             if p.startswith('/preview/fx/'):
-                return self.send_file(os.path.join(PREV, 'fx', os.path.basename(unquote(p))))
+                return self.send_file(prev_file(unquote(p), 'fx') or os.path.join(PREV, 'fx', os.path.basename(unquote(p))))
             if p.startswith('/preview/'):
-                return self.send_file(os.path.join(PREV, os.path.basename(unquote(p))))
+                return self.send_file(prev_file(unquote(p)) or os.path.join(PREV, os.path.basename(unquote(p))))
             if p == '/api/library':                             # your SFX / VFX folders, for the Sounds and VFX tabs
                 from .. import library
                 kind = parse_qs(u.query).get('kind', ['sfx'])[0]
@@ -227,8 +237,8 @@ class H(BaseHTTPRequestHandler):
                 it = library.by_key().get(os.path.basename(p))
                 return self.send_file(it['path']) if it else self.send_json({'error': 'not in the library'}, 404)
             if p == '/api/fxpreviews':
-                d = os.path.join(PREV, 'fx')
-                return self.send_json(sorted(f[:-4] for f in os.listdir(d) if f.endswith('.mp4')) if os.path.isdir(d) else [])
+                ds = [os.path.join(d, 'fx') for d in (PREV, PREV_BUNDLED)]
+                return self.send_json(sorted({f[:-4] for d in ds if os.path.isdir(d) for f in os.listdir(d) if f.endswith('.mp4')}))
             if p in ('/player/player.js', '/player/runtime.js'):   # HyperFrames' own player, from this computer (CDN if not found)
                 f = hf_dist('hyperframes-player.global.js' if p.endswith('player.js') else 'hyperframe.runtime.iife.js')
                 if f:
