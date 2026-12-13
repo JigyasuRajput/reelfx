@@ -103,7 +103,13 @@
   .drop p { color:var(--muted); margin:6px 0 18px; }
   .trust { margin-top:16px; color:var(--faint); font-size:12px; display:flex; gap:10px; justify-content:center; }
   .player { height:100%; width:100%; display:flex; flex-direction:column; align-items:center; gap:12px; min-height:0; }
-  .vwrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; width:100%; }
+  .vwrap { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; width:100%; position:relative; }
+  .busy { position:absolute; inset:0; display:none; align-items:center; justify-content:center; pointer-events:none; z-index:8; }
+  .busy.on { display:flex; }
+  .busy div { background:#000c; border:1px solid var(--line2); border-radius:14px; padding:14px 18px; text-align:center; backdrop-filter:blur(6px); }
+  .busy b { display:block; font-size:14px; font-weight:600; } .busy small { color:var(--muted); font-size:12px; }
+  .busy i { display:block; height:3px; width:180px; background:#ffffff1f; border-radius:3px; margin-top:10px; overflow:hidden; }
+  .busy i span { display:block; height:100%; width:0; background:#fafafa; transition:width .4s; }
   .vwrap video { max-height:100%; max-width:100%; border-radius:12px; background:#000; box-shadow:0 20px 60px #000a, 0 0 0 1px var(--line); }
   .vtabs { width:220px; }
   .stageBar { display:flex; align-items:center; gap:10px; }
@@ -352,7 +358,7 @@
       <div class="player" id="player" style="display:none">
         <div class="seg vtabs" id="vtabs" style="display:none"><button class="on" id="vtSrc" onclick="showVid('src')">Live</button><button id="vtPv" onclick="showVid('pv')" style="display:none"><span class="dot"></span><span id="vtPvL">Preview</span></button><button id="vtOut" onclick="showVid('out')" style="display:none">Export</button></div>
         <div class="vwrap"><div class="frame" id="frame" onclick="togglePlay()"><video id="srcVid" playsinline></video><div class="bigplay" id="bigplay">▶</div><div class="live" id="live"></div><div class="sz" id="sz"><i style="left:0;top:0;width:100%;height:11.5%"><span>App top bar</span></i><i style="left:0;top:79%;width:100%;height:21%"><span>Username, caption, audio</span></i><i style="left:88.5%;top:45%;width:11.5%;height:34%"><span>♥</span></i><i class="am" style="left:0;top:65%;width:88.5%;height:14%"><span>Expanded caption</span></i></div><div class="liveHint" id="liveHint">Live preview · captions appear after Analyze speech</div></div>
-          <video id="pvVid" controls playsinline loop style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video><hyperframes-player id="hfp" controls runtime-src="/player/runtime.js"></hyperframes-player>
+          <video id="pvVid" controls playsinline loop style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video><hyperframes-player id="hfp" controls runtime-src="/player/runtime.js"></hyperframes-player><div class="busy" id="busy"><div><b id="busyT">Building…</b><small id="busyS">Starting</small><i><span id="busyBar"></span></i></div></div>
           <video id="outVid" controls playsinline style="display:none;max-height:100%;max-width:100%;border-radius:12px"></video></div>
         <div class="stageBar"><button class="btn sm" id="playBtn" onclick="togglePlay()">Play</button><button class="btn ghost sm" id="szBtn" onclick="toggleSZ()" title="Where Reels, TikTok and Shorts cover your video with their buttons and text">Safe zones</button><span class="meta" id="meta"></span>
           <a class="btn sm" id="dl" download style="display:none">Download MP4</a></div>
@@ -607,15 +613,21 @@ async function liveTick() {
   if (sig !== S.livePend) { S.livePend = sig; S.liveAt = Date.now(); if (!S.liveShow) return; }
   if (Date.now() - S.liveAt < 1200 && !S.liveShow) return;   // wait until you stop changing things
   S.liveJob = true; const first = !S.liveReady;
+  const tplName = S.tpl.name, newTpl = S.liveTpl !== S.tpl.id;
   liveLabel(first ? 'Building…' : 'Updating…', true);
+  const busy = (on, stage, pct) => { $('busy').classList.toggle('on', on); if (on) { $('busyT').textContent = 'Building ' + tplName + '…';
+    $('busyS').textContent = stage || 'Starting'; $('busyBar').style.width = (pct || 2) + '%'; } };
+  if (newTpl) { showVid('pv'); busy(true); }
   try {
     const { job } = await api('/api/render', { ...JSON.parse(sig), live:true }); S.liveJob = job;
     while (true) {
       await new Promise(r => setTimeout(r, 700));
       const j = await api('/api/job/' + job);
-      if (j.status === 'running') { liveLabel(`${j.stage || 'Building'} ${j.progress || 0}%`, true); continue; }
+      if (j.status === 'running') { liveLabel(`${j.stage || 'Building'} ${j.progress || 0}%`, true); if (newTpl) busy(true, j.stage, j.progress); continue; }
+      busy(false);
       if (j.status === 'done') {
-        S.liveSig = sig; S.liveReady = true; $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
+        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
+        if (newTpl && S.focusT == null) S.focusT = 0.6;          // a new template: play it from the start
         if (first || S.liveShow || S.focusT != null) {
           showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0);
           const ft = S.focusT; S.focusT = null;
@@ -628,7 +640,7 @@ async function liveTick() {
       break;
     }
   } catch (e) { liveLabel('Preview ⚠', false); setStage('⚠ ' + e.message, 0); S.liveSig = sig; }
-  S.liveJob = null; S.liveShow = false;
+  busy(false); S.liveJob = null; S.liveShow = false;
 }
 setInterval(liveTick, 500);
 document.querySelectorAll('#fmtSeg button').forEach(b => b.onclick = () => setFormat(b.dataset.v));

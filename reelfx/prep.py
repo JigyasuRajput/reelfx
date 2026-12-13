@@ -128,6 +128,20 @@ def speaker_x(src, b, info):
         d = json.load(open(out))
         if 'shots' in d:
             return d['shots']
+    # shared cache: the same footage is only scanned once, whatever the template (the scan is a background removal)
+    import hashlib
+    hsh = hashlib.sha1(f'{os.path.getsize(src)}'.encode())
+    with open(src, 'rb') as fh:
+        hsh.update(fh.read(4 << 20)); fh.seek(max(0, os.path.getsize(src) - (4 << 20))); hsh.update(fh.read())
+    cache = os.path.join(os.path.expanduser('~/.reelfx/cache/speaker'), hsh.hexdigest()[:24] + '.json')
+    if os.path.exists(cache):
+        try:
+            keys = json.load(open(cache))['shots']
+            json.dump({'shots': keys}, open(out, 'w'))
+            log('speaker keyframes reused from cache')
+            return keys
+        except Exception:
+            pass
     starts = [0.0] + [t for t in shot_cuts(src) if 0.3 < t < info['dur'] - 0.3]
     ends = starts[1:] + [info['dur']]
     ts, owner = [], []
@@ -165,6 +179,8 @@ def speaker_x(src, b, info):
         keys += [[round(t, 3), round(x, 3), k] for t, x in zip(own, sm)]
         keys[-len(own)][0] = round(a, 3)                  # each shot starts exactly at its cut
     json.dump({'shots': keys}, open(out, 'w'))
+    os.makedirs(os.path.dirname(cache), exist_ok=True)
+    json.dump({'shots': keys}, open(cache, 'w'))
     log(f'speaker keyframes: {len(keys)} over {len(starts)} shot(s)')
     return keys
 
