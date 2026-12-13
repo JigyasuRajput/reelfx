@@ -100,7 +100,7 @@ A template is the whole edit in one go. Effects (text styles, overlays, zooms) g
 | **Paper Cut** | paper collage, scissor cuts, ransom letters | Pro |
 | **Float** | your clip in a glass frame floating over a moving gradient, 3D glass words | ⚡ Fast |
 | **Spiral** | your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing spiral lines wind round a few of them | New |
-| **Clone** | you two or three times in the same shot: clones from your other takes flash in with a white glow, each voice and caption on its own | Claude / CLI |
+| **Clone** | you two or three times in the same shot: clones from your other takes glitch in, red-and-white captions, a call-to-action end card | Claude / CLI |
 | **Creator** | outlined captions, white-box hero words, emoji | ⚡ Fast |
 | **Signature** | Anton captions, red title cards | ⚡ Fast |
 | **Story** | floating card, typed captions, receipts | ⚡ Fast |

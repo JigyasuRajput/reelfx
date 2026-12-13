@@ -1,6 +1,6 @@
 ---
 name: reelfx-clone
-description: reelfx "Clone" look - the speaker appears two or three times in the same shot. From takes filmed on one fixed camera (the main take where they stand and talk, and takes in other spots saying the other lines), reelfx cuts the clones out and drops them into the main take with a white glow flash entrance (white bloom, the clone burns white and settles, two clean blinks) and a shimmer + soft hit sound; each voice plays on its own line, captions follow the speaker in their own colour, and an end card holds the call to action ("Comment EDIT"). Use when the user wants "clone", "me twice", "two of me", "talking to myself", "split myself", or names reelfx clone.
+description: reelfx "Clone" look - the speaker appears two or three times in the same shot. From takes filmed on one fixed camera (the main take where they stand and talk, and takes in other spots saying the other lines), reelfx cuts the clones out and drops them into the main take. It opens zoomed in, punching out while only the speaker glitches in over the empty room; each clone glitches in (red/cyan split, body tearing in slices, jitter, two blinks) with a punch zoom, a glitch sound and a camera click; red-and-white captions (white words, the spoken word red, hero words red and bigger), one at a time; an end card holds the call to action ("COMMENT / EDIT"). Use when the user wants "clone", "me twice", "two of me", "talking to myself", "split myself", or names reelfx clone.
 ---
 
 # reelfx Clone
@@ -26,13 +26,15 @@ reelfx clone takes.mov --plan plan.json --no-render    # build + snapshots first
    - `clones`: `{src: [a, b], at, tail}`. `src` starts when the clone is already standing in place (not walking in);
      `at` is when it flashes in (about 0.15 s before its line). If the clone walks off before the reel ends, `tail`
      plays its last seconds backwards so it keeps standing there.
-   - `lines`: `{who, src, at, text, lang}`, one per spoken line, in order, a small gap between speakers. `who` 0 = the main
-     take, 1, 2 = clones. Words in CAPITALS are hero words (bigger, in the speaker's colour): 1 per line.
+   - `lines`: `{src, at, text, lang}`, one per spoken line, in order, a small gap between speakers. Words in CAPITALS
+     are hero words (red, bigger): 1 per line.
+   - `clean`: `[a, b]`, a few seconds of the EMPTY room (no one in frame, same light): the opening glitches the speaker
+     in over it. Without it the opening is only the zoom punch.
    - `outro`: `{title, sub, dur}` when the video has no spoken call to action.
 4. Build with `--no-render`, look at the snapshots (the flash frames, each speaker's caption, the end card), fix, render.
 
 ## Rules
 
 - Clones are closer to the camera than the main take, or clearly to one side: never standing in the same spot.
-- One caption at a time; each speaker keeps their colour (white, cyan, yellow).
+- One caption at a time, the same red-and-white look for every speaker; one CAPITAL hero word per line.
 - The reel is short: 8-12 s of clones, then the end card or the next part (merge it with `reelfx merge`).
