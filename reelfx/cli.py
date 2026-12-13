@@ -148,6 +148,10 @@ def main(argv=None):
     sp.add_argument('--palette', choices=['ice', 'neon', 'gold', 'lime'], help='spiral and glow colours (default: ice)')
     sp.add_argument('--no-captions', action='store_true')
 
+    cl = sub.add_parser('clone', help='you, two or three times in the same shot: clones cut out of your other takes appear with a white glow flash, each voice on its own line, captions per speaker, an end card'); common(cl)
+    cl.add_argument('--plan', help='clone plan JSON: the main take pieces, where each clone comes from and when it appears, the lines (see reelfx/looks/clone.py)')
+    cl.add_argument('--no-captions', action='store_true')
+
     cu = sub.add_parser('custom', help='your full video + caption style + effects on the whole video or on time ranges (edits.json)'); common(cu)
     cu.add_argument('--edits', help='edits JSON file (see reelfx/looks/compose.py); default: captions only')
     cu.add_argument('--captions-style', default='bold', help='caption style when no --edits: ' + ' | '.join(['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'neon', 'pop', 'none']))
@@ -419,6 +423,20 @@ def main(argv=None):
         times = papercut.build(r, replan=a.replan, captions=not a.no_captions, palette=a.palette,
                                words=[w.strip() for w in a.words.split(',')] if a.words else None)
         smart_cues(r, a, work)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'clone':                         # takes from one fixed camera: no prep needed, the plan says which part is which
+        from . import prep as _prep
+        from .looks import clone
+        W, H = _prep.FORMATS[a.format if a.format != 'source' else '9:16']
+        os.makedirs(work, exist_ok=True)
+        r = dict(src=os.path.abspath(a.input), W=W, H=H, work=work)
+        times = clone.build(r, plan_file=a.plan, captions=not a.no_captions)
         project.check(work)
         log('snapshots ->', project.snapshot(work, times))
         if not a.no_render:
