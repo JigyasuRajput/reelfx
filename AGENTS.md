@@ -14,7 +14,7 @@ reelfx doctor --fix    # also downloads a Whisper model if none is found
 ## Connect over MCP (recommended)
 
 `reelfx mcp` is a stdio MCP server; this repo's `.mcp.json` registers it for Claude Code.
-- Tools: `analyze`, `templates`, `effects`, `preview` (returns frames you can see), `get_plan`/`set_plan`, `render`, `job`, `frames`, `assets_search`, `assets_fetch`, `grade_compare`.
+- Tools: `merge`, `analyze`, `templates`, `effects`, `preview` (returns frames you can see), `get_plan`/`set_plan`, `render`, `job`, `frames`, `assets_search`, `assets_fetch`, `grade_compare`.
 - Prompts: `edit_video`, `podcast_to_shorts`, `review_edit`.
 
 The loop is always:
@@ -57,6 +57,7 @@ Then build with `--smart` to apply it. The full playbook (when to cut, which sou
 | `reelfx creator IN.mp4 --words A,B [--hook TEXT]` | outlined captions, white-box hero words, yellow keywords, emoji, hook title |
 | `reelfx clean IN.mp4 --theme yellow` | giant word behind the head, bold karaoke captions, punch-ins |
 | `reelfx prep IN.mp4` | transcript, cuts and cutout only; prints the work folder |
+| `reelfx merge A.mp4 B.mp4 [C.mp4…] -o joined.mp4 [--crossfade 0.4]` | join several clips into one video first, then edit the joined file |
 | `reelfx styles new NAME --from cinematic` | make a personal style in `~/.config/reelfx/styles/NAME.json`, then edit its JSON |
 
 Common flags: `--format 9:16|4:5|16:9|source`, `--start/--end` (source seconds), `--no-cut`, `--work DIR`, `--no-render`, `--draft`, `--replan`, `-o out.mp4`.

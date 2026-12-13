@@ -12,7 +12,7 @@ Use whatever AI you have:
 
 Keys are stored only on this computer in ~/.reelfx/config.json (mode 600) and sent only to the provider you picked.
 Everything else in reelfx works without AI."""
-import json, os, re, shutil, subprocess, urllib.request, urllib.error
+import json, os, re, shutil, subprocess, time, urllib.request, urllib.error
 
 MODEL = 'claude-opus-5-5'
 CONFIG = os.path.expanduser('~/.reelfx/config.json')
@@ -114,17 +114,46 @@ def save(provider=None, key=None, model=None):
 
 
 def claude_cli():
-    """The Claude Code CLI, if it's installed (it runs on the user's own Claude login: no API key)."""
-    for c in (shutil.which('claude'), os.path.expanduser('~/.claude/local/claude'), os.path.expanduser('~/.local/bin/claude'),
-              '/opt/homebrew/bin/claude', '/usr/local/bin/claude'):
-        if c and os.path.isfile(c) and os.access(c, os.X_OK):
+    """The Claude Code CLI, if it's installed (it runs on the user's own Claude login: no API key).
+    Not the copy inside the Claude desktop app: that one only works while the app runs it, with the app's login."""
+    import glob
+    home = os.path.expanduser('~')
+    cands = [shutil.which('claude'), f'{home}/.claude/local/claude', f'{home}/.local/bin/claude', '/opt/homebrew/bin/claude',
+             '/usr/local/bin/claude', f'{home}/.npm-global/bin/claude', f'{home}/.bun/bin/claude',
+             *sorted(glob.glob(f'{home}/.nvm/versions/node/*/bin/claude'), reverse=True)]
+    if os.name == 'nt':
+        cands += [shutil.which('claude.cmd'), shutil.which('claude.exe'), os.path.join(os.environ.get('APPDATA', ''), 'npm', 'claude.cmd'),
+                  f'{home}\\.local\\bin\\claude.exe']
+    if os.environ.get('REELFX_CLAUDE_CLI'):
+        return os.path.expanduser(os.environ['REELFX_CLAUDE_CLI'])
+    for c in cands:
+        if c and os.path.isfile(c) and os.access(c, os.X_OK) and 'Application Support/Claude/claude-code' not in c:
             return c
     return None
 
 
+_LOGIN = {}
+
+
+def claude_login():
+    """-> True / False / None (unknown: an older CLI without `auth status`). Cached for a minute."""
+    cli = claude_cli()
+    if not cli:
+        return False
+    if cli in _LOGIN and time.time() - _LOGIN[cli][1] < 60:
+        return _LOGIN[cli][0]
+    try:
+        r = subprocess.run([cli, 'auth', 'status'], capture_output=True, text=True, timeout=20)
+        ok = bool(json.loads(r.stdout).get('loggedIn')) if r.stdout.strip().startswith('{') else None   # exits 1 when logged out
+    except Exception:
+        ok = None
+    _LOGIN[cli] = (ok, time.time())
+    return ok
+
+
 def ready(p):
     if p == 'claude_code':
-        return bool(claude_cli())
+        return bool(claude_cli()) and claude_login() is not False
     if p == 'anthropic':
         return bool(load_key('anthropic') or os.environ.get('ANTHROPIC_API_KEY') or os.environ.get('ANTHROPIC_AUTH_TOKEN')
                     or os.path.isdir(os.path.expanduser('~/.config/anthropic')))
@@ -145,7 +174,7 @@ def status():
     return {'provider': provider(), 'chosen': c.get('provider'),
             'providers': [dict(id=p, name=n, ready=ready(p), needs_key=k, has_key=bool(load_key(p)),
                                model=(c.get('models') or {}).get(p) or m) for p, (n, m, k) in PROVIDERS.items()],
-            'claude_cli': bool(claude_cli())}
+            'claude_cli': bool(claude_cli()), 'claude_login': claude_login() if claude_cli() else False}
 
 
 def available():
@@ -194,13 +223,21 @@ def _call(p, system, user):
         cli = claude_cli()
         if not cli:
             raise RuntimeError('Claude Code is not installed on this computer.')
-        args = [cli, '-p', system + schema_note + '\n\n' + user, '--output-format', 'json'] + (['--model', model] if model else [])
-        r = subprocess.run(args, capture_output=True, text=True, timeout=300, cwd=os.path.expanduser('~/.reelfx'))
-        if r.returncode != 0:
-            raise RuntimeError((r.stderr or r.stdout or 'claude failed').strip()[:300])
-        out = json.loads(r.stdout)
-        if out.get('is_error'):
-            raise RuntimeError(str(out.get('result'))[:300])
+        # the prompt goes in on stdin: a transcript can be longer than a Windows command line allows
+        args = [cli, '-p', '--output-format', 'json'] + (['--model', model] if model else [])
+        os.makedirs(os.path.expanduser('~/.reelfx'), exist_ok=True)
+        r = subprocess.run(args, input=system + schema_note + '\n\n' + user, capture_output=True, text=True, timeout=300,
+                           cwd=os.path.expanduser('~/.reelfx'), encoding='utf-8')
+        try:
+            out = json.loads(r.stdout)
+        except Exception:
+            out = {'is_error': True, 'result': (r.stderr or r.stdout or 'claude failed').strip()}
+        if r.returncode != 0 or out.get('is_error'):
+            msg = str(out.get('result') or r.stderr or 'claude failed')
+            if 'login' in msg.lower() or 'logged in' in msg.lower():
+                _LOGIN.pop(cli, None)
+                raise RuntimeError('Claude Code is installed but not logged in. Open a terminal, run: claude  and log in with your Claude account (once), then try again.')
+            raise RuntimeError(msg[:300])
         return _json(out.get('result', ''))
     if p in ('openai', 'openrouter'):
         key = load_key(p) or os.environ.get('OPENAI_API_KEY' if p == 'openai' else 'OPENROUTER_API_KEY')

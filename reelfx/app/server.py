@@ -10,7 +10,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(PKG)
-from ..util import SELF
+from ..util import SELF, probe
 HOME = os.path.expanduser('~/.reelfx')
 PROJ = os.path.join(HOME, 'projects')
 PREV = os.path.join(HOME, 'previews')
@@ -38,7 +38,7 @@ TEMPLATES = [
 ]
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
-STAGES = [('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('remove-background', 'Cutting you out of the background', 35),
+STAGES = [('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('remove-background', 'Cutting you out of the background', 35),
           ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
@@ -240,6 +240,23 @@ class H(BaseHTTPRequestHandler):
                 meta = dict(id=pid, file=name, w=w, h=h, duration=dur, created=time.time())
                 json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                 return self.send_json(dict(meta, url=f'/files/{pid}/{name}'))
+            if p == '/api/merge':                                   # several uploaded clips -> one new project with the joined video
+                o = self.body(); ids = o.get('ids') or []
+                if len(ids) < 2:
+                    return self.send_json({'error': 'Pick two or more clips to join.'}, 400)
+                inputs = [input_file(i)[0] for i in ids]
+                pid = uuid.uuid4().hex[:12]
+                d = project_dir(pid); os.makedirs(d, exist_ok=True)
+                out = os.path.join(d, 'joined.mp4')
+                args = ['merge', *inputs, '-o', out, '--crossfade', str(max(0.0, min(float(o.get('crossfade') or 0), 1.5)))]
+
+                def done():
+                    pi = probe(out)
+                    meta = dict(id=pid, file='joined.mp4', w=pi['w'], h=pi['h'], duration=pi['dur'], created=time.time(),
+                                clips=json.load(open(os.path.join(d, 'joined.clips.json')))['clips'])
+                    json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
+                    return dict(meta, url=f'/files/{pid}/joined.mp4')
+                return self.send_json({'job': new_job('merge', pid, args, after=done)})
             if p == '/api/analyze':                                 # transcript + the editor brain's plan
                 o = self.body(); pid = o['id']
                 inp, meta = input_file(pid)

@@ -62,13 +62,19 @@ Everything runs on your machine. Projects live in `~/.reelfx/projects`, and temp
 
 | Option | What you need |
 |---|---|
-| **Claude (your subscription)** | [Claude Code](https://claude.com/claude-code) installed and signed in with your Pro or Max plan. reelfx runs it on your own login (`claude -p`): no API key, nothing extra to pay |
+| **Claude (your subscription)** | The [Claude Code](https://claude.com/claude-code) command-line tool, installed and logged in once with your Pro or Max plan (`curl -fsSL https://claude.ai/install.sh \| bash` on macOS, `irm https://claude.ai/install.ps1 \| iex` on Windows, then run `claude` and log in). The Claude desktop app alone is not enough: its built-in Claude Code only works inside the app. reelfx runs Claude Code on your own login: no API key, nothing extra to pay. The Connect dialog says if it's missing or logged out |
 | **Claude API key** | a key from console.anthropic.com, or `ant auth login` once, or `ANTHROPIC_API_KEY` |
 | **OpenAI** | a key from platform.openai.com (default model `gpt-5`, change it in the dialog) |
 | **Google Gemini** | a key from aistudio.google.com (default `gemini-2.5-flash`) |
 | **OpenRouter** | a key from openrouter.ai, any model it serves (default `openrouter/auto`) |
 
 Keys are saved only on your computer (`~/.reelfx/config.json`, readable only by you) and sent only to the provider you pick. Without any AI, every template still works in Manual mode.
+
+### Several clips
+
+Drop several clips at once (or pick them together) and the app lists them: put them in order, tick **Crossfade** if you want soft joins, and press **Join clips**. They become one video (one size, frame rate and sound; a clip of another shape sits whole over a blurred copy of itself, a clip with no sound gets silence), and you edit it like any other. The timeline marks where each clip starts.
+
+From a terminal: `reelfx merge a.mp4 b.mp4 c.mp4 -o joined.mp4 [--crossfade 0.4] [--format 9:16]`. In Claude or any MCP agent: *"join these three clips and edit them with Float"* (the `merge` tool).
 
 ## Templates
 

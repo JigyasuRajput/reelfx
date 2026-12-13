@@ -181,6 +181,11 @@ def main(argv=None):
     gr.add_argument('input'); gr.add_argument('-o', '--output', help='comparison PNG (default: <input>.grades.png)')
     gr.add_argument('--at', type=float, help='frame time in seconds (default: 40%% in)')
 
+    mg = sub.add_parser('merge', help='join several clips into one video (one size, frame rate and sound), then edit it with any template')
+    mg.add_argument('inputs', nargs='+', help='the clips, in order')
+    mg.add_argument('-o', '--output', help='output file (default: <first clip>.merged.mp4)')
+    mg.add_argument('--crossfade', type=float, default=0.0, help='seconds of crossfade between clips (default 0: straight cuts)')
+    mg.add_argument('--format', choices=['9:16', '16:9', '4:5', '1:1'], help='frame size (default: the first clip\'s shape)')
     pv = sub.add_parser('previews', help='render preview clips of every effect from your own footage (for the app)'); pv.add_argument('input')
     sub.add_parser('mcp', help='run the reelfx MCP server (stdio) so AI agents (Claude, Cursor...) can edit with reelfx')
     ap_ = sub.add_parser('app', help='open the reelfx editor in your browser (drop a video, pick a template, export)')
@@ -197,6 +202,11 @@ def main(argv=None):
         if a.cmd == 'assets' and a.action in ('search', 'fetch') and not a.query:
             sys.exit(f'reelfx assets {a.action} "QUERY"')
         library.cmd(a); return
+    if a.cmd == 'merge':
+        from . import merge
+        out = os.path.abspath(a.output or os.path.splitext(a.inputs[0])[0] + '.merged.mp4')
+        print(merge.merge([os.path.abspath(x) for x in a.inputs], out, a.crossfade, a.format))
+        return
     if a.cmd == 'previews':
         from .app import previews
         previews.build(os.path.abspath(a.input)); return

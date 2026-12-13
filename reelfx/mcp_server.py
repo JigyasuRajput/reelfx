@@ -16,6 +16,7 @@ HOME = os.path.expanduser('~/.reelfx/mcp')
 JOBS = {}
 
 INSTRUCTIONS = """reelfx edits talking-head videos (reels, shorts, podcasts) locally. Work like a human editor, in a loop:
+0. Several clips? merge(videos) first, then edit the joined file.
 1. analyze(video) - read the transcript, hero words, moments, suggested template and (for long videos) best clips.
 2. Decide the template (templates()), hero words, format, grade, trim, and optional effects (effects()).
    If the template has a skill (templates() shows it), call skill(template) and follow its rules: it is the style guide.
@@ -134,6 +135,20 @@ def effects() -> str:
         'motion_and_look (segment type)': {'zoom': 'punch-in', 'shake': 'impact shake', 'bw': 'black and white'},
         'title (segment {type:"title", text})': 'big text on screen for the range',
     }, indent=1)
+
+
+@mcp.tool(description='Join several clips into one video (in the order given) so any template can edit them as one: one frame size '
+                      '(the first clip\'s shape, or format 9:16/16:9/4:5/1:1; other shapes sit over a blurred copy, no black bars), 30 fps, '
+                      'one audio format (silence for clips without sound), straight cuts or crossfade seconds. Returns the joined file and '
+                      'where each clip starts and ends in it. Then analyze/preview/render the joined file.')
+def merge(videos: list[str], output: str | None = None, crossfade: float = 0.0, format: str | None = None) -> str:
+    vs = [_video(v) for v in videos]
+    if len(vs) < 2:
+        raise ValueError('give two or more clips')
+    out = os.path.abspath(os.path.expanduser(output)) if output else os.path.splitext(vs[0])[0] + '.merged.mp4'
+    _run(['merge', *vs, '-o', out, '--crossfade', str(float(crossfade or 0))] + (['--format', format] if format else []))
+    info = json.load(open(os.path.splitext(out)[0] + '.clips.json'))
+    return json.dumps(dict(output=out, **info), indent=1)
 
 
 @mcp.tool(description='Analyze a video: transcript with timings, smart cuts (fillers/retakes), hook score and advice, hero words, '
