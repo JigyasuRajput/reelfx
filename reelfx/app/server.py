@@ -129,6 +129,11 @@ def update(j, log):
     for key, label, pct in STAGES:
         if key in txt and pct >= j.get('progress', 0):
             j['progress'], j['stage'] = pct, label
+    if j.get('stage') == 'Listening to your voice':   # a long video: whisper's own percentage
+        heard = re.findall(r'progress =\s*(\d+)%', txt[max(txt.rfind('-np -pp'), 0):])
+        if heard:
+            j['stage'] = f'Listening to your voice · {heard[-1]}%'
+            j['progress'] = max(j['progress'], 15 + int(heard[-1]) * 6 // 100)
     dl = re.findall(r'fetch: downloading (\d+)% of ([^\n]+)', txt)
     if dl and 'fetch: done' not in txt:          # a link: the download's own percentage (picture first, then the sound)
         pct, size = int(dl[-1][0]), dl[-1][1].strip()
