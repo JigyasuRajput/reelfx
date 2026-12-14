@@ -104,7 +104,7 @@ From a terminal: `reelfx merge a.mp4 b.mp4 c.mp4 -o joined.mp4 [--crossfade 0.4]
 | **Clone** | You, two or three times in the same shot. Film on a fixed camera: the main take where you stand and talk, then the other lines from other spots (left, right, closer). reelfx cuts the clones out of their takes and drops them into the main one. It opens zoomed in while only you glitch in over the empty room; each clone glitches in (red/cyan split, slices, blinks) with a punch zoom, a glitch sound and a camera click; white Studio-style captions follow every line; an end card holds your call to action. A small plan says which part is which: Claude writes it for you (skill `reelfx-clone`) | `reelfx clone takes.mov --plan plan.json` |
 | **Signature** | Widescreen picture in a band, tall Anton captions rising in, red words, full-screen red title cards that wipe in on hero words and a white-then-black closing card | `reelfx signature clip.mp4 --words "FAILURE,CLOSER,GOAL"` |
 | **Studio** | Premium tech-creator edit: wide geometric type, clean subtitles brightening word by word, giant words behind your head with a camera push, red-bar lower thirds, question headings, story-sticker card, natural colour, punch-ins | `reelfx studio clip.mp4 --words "MAC,MONITOR" --card "Which monitor for Mac?"` |
-| **Scenes** | You're lifted into cinematic sets (local FLUX or your images) that change on hero words behind a glossy ribbon; paper-silhouette scene with serif headline; face-tracking HUD; arc text | `reelfx scenes clip.mp4 --words "SMART,AI"` |
+| **Scenes** | You're lifted into cinematic sets (two bundled rooms, your images, or local FLUX with `--prompt`) that change on hero words behind a glossy ribbon; paper-silhouette scene with serif headline; face-tracking HUD; arc text | `reelfx scenes clip.mp4 --words "SMART,AI"` |
 | **Story** | Storytime format: your clip in a floating card on a colour that shifts per chapter, receipts that slap on, typed lowercase captions with a cursor | `reelfx story clip.mp4 --proof dm.png@6` |
 | **Creator** | Hook title typed on, heavy outlined Montserrat captions, hero words in white boxes beside you with a flash and punch-in, yellow keywords, emoji pops | `reelfx creator clip.mp4 --words "SMART,CREATIVE"` |
 
@@ -177,7 +177,7 @@ reelfx doctor --fix      # checks everything, downloads a Whisper model if you d
 ```
 
 `install.sh` creates a `.venv` (numpy), links `reelfx` into `~/.local/bin`, and links the skills into `~/.claude/skills/`.
-For world swap, install [mflux](https://github.com/filipstrand/mflux) (`pip install mflux` in its own venv). The first run downloads FLUX.1-schnell (4-bit).
+FLUX is never installed or downloaded by default. Only world swap and `reelfx scenes --prompt` use it: install [mflux](https://github.com/filipstrand/mflux) (`pip install mflux` in its own venv), and the first run downloads FLUX.1-schnell (4-bit, several GB). Scenes uses its two bundled rooms otherwise, and world swap takes your own image with `--bg`.
 
 Environment (all optional):
 

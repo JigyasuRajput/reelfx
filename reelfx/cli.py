@@ -130,8 +130,8 @@ def main(argv=None):
 
     sc = sub.add_parser('scenes', help='cinematic set changes behind the speaker with a sweeping ribbon, paper-silhouette scene, face HUD, arc text'); common(sc)
     sc.add_argument('--words', help='hero words: the set changes on each (default: picked by the editor brain)')
-    sc.add_argument('--bg', help='your own set images, comma-separated (default: generated locally with FLUX)')
-    sc.add_argument('--prompt', help='FLUX prompts for the sets, separated by |')
+    sc.add_argument('--bg', help='your own set images, comma-separated (default: the two rooms that ship with reelfx)')
+    sc.add_argument('--prompt', help='generate the sets locally with FLUX instead, prompts separated by | (needs mflux; downloads the model on first use)')
     sc.add_argument('--no-captions', action='store_true')
 
     so = sub.add_parser('story', help='storytime format: your clip in a floating card on a colour background, receipts that slap on, typed captions'); common(so)

@@ -4,7 +4,8 @@ behind it. Between sets: a paper-silhouette scene (off-white paper, the speaker 
 headline). On top: a face-tracking HUD with mono readouts, the opening line flying in on an arc over the head,
 and captions in bold sans with the hero word in serif italic.
 
-Sets: generated locally with FLUX (`--prompt` for your own) or your images (`--bg a.jpg,b.jpg`).
+Sets: the two rooms that ship with reelfx (assets/sets), your images (`--bg a.jpg,b.jpg`), or new ones generated
+locally with FLUX when you pass `--prompt` (FLUX is never downloaded unless you ask for it).
 Plan (editable): <work>/build/plan_scenes.json - "scenes" (t0, t1, kind set/paper, img), "ribbons" (times),
 "hud" (t0, t1, stat), "arc" (t0, words), "paper_text" per paper scene."""
 import html, json, os, re, shutil
@@ -95,9 +96,13 @@ def build(r, replan=False, captions=True, words=None, bgs=None, prompts=None):
         for i, p in enumerate(bgs):
             ext = os.path.splitext(p)[1] or '.png'
             shutil.copy(os.path.expanduser(p), f'{A}/sets/set{i}{ext}'); imgs.append(f'assets/sets/set{i}{ext}')
-    else:
-        for i, pr in enumerate(prompts or SETS[:2]):
+    elif prompts:                                 # FLUX only when asked for: it is a multi-GB download on first use
+        for i, pr in enumerate(prompts):
             generate(pr, 11 + i, W, H, f'{A}/sets/set{i}.png', b); imgs.append(f'assets/sets/set{i}.png')
+    else:                                         # the bundled rooms (made once with FLUX from SETS[0] and SETS[1])
+        d = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'assets', 'sets')
+        for i, f in enumerate(sorted(os.listdir(d))):
+            shutil.copy(os.path.join(d, f), f'{A}/sets/set{i}.jpg'); imgs.append(f'assets/sets/set{i}.jpg')
     trk_f = f'{b}/track.json'
     if not os.path.exists(trk_f) or os.path.getmtime(trk_f) < os.path.getmtime(f'{A}/cutout.webm') or len(json.load(open(trk_f))[0]) < 5:
         json.dump(track(f'{A}/cutout.webm', W, H, dur), open(trk_f, 'w'))

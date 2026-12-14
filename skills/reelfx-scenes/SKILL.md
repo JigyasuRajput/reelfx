@@ -1,14 +1,14 @@
 ---
 name: reelfx-scenes
-description: reelfx "Scenes" look - lift the speaker out of their real room into cinematic sets (generated locally with FLUX or your own images) that change on the hero words behind a glossy ribbon that sweeps behind the head and across the body; a paper-silhouette scene with a serif headline; a face-tracking HUD with mono readouts; the opening line flying in on an arc over the head; bold captions with the hero word in serif italic. Use when the user asks for background change / replace my background / put me in a cinematic room / ribbon line effect / silhouette / face tracking HUD, or names reelfx scenes.
+description: reelfx "Scenes" look - lift the speaker out of their real room into cinematic sets (two bundled rooms, your own images, or new ones generated locally with FLUX on request) that change on the hero words behind a glossy ribbon that sweeps behind the head and across the body; a paper-silhouette scene with a serif headline; a face-tracking HUD with mono readouts; the opening line flying in on an arc over the head; bold captions with the hero word in serif italic. Use when the user asks for background change / replace my background / put me in a cinematic room / ribbon line effect / silhouette / face tracking HUD, or names reelfx scenes.
 ---
 
 # reelfx scenes
 
 ```bash
-reelfx scenes clip.mp4 --words "SMART,CREATIVE,AI"                  # sets generated with FLUX (cached)
+reelfx scenes clip.mp4 --words "SMART,CREATIVE,AI"                  # the two rooms that ship with reelfx
 reelfx scenes clip.mp4 --bg room1.jpg,room2.jpg --words "A,B"         # your own set images
-reelfx scenes clip.mp4 --prompt "a neon arcade at night|a japanese tea room"
+reelfx scenes clip.mp4 --prompt "a neon arcade at night|a japanese tea room"   # FLUX (mflux), only if the user asks: multi-GB download on first use
 ```
 
 How it works:
