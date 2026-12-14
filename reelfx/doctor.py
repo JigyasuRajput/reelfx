@@ -87,6 +87,9 @@ def main(fix=False):
     check('pose tracker', pose, 'ready' if pose else 'not set up (only for fx xray)',
           (f'py -3.12 -m venv %USERPROFILE%\\.reelfx\\pose && %USERPROFILE%\\.reelfx\\pose\\Scripts\\pip install mediapipe && curl.exe -L -o %USERPROFILE%\\.reelfx\\pose_landmarker_lite.task {task}' if win else
            f'python3.12 -m venv ~/.reelfx/pose && ~/.reelfx/pose/bin/pip install mediapipe && curl -L -o ~/.reelfx/pose_landmarker_lite.task {task}'), optional=True)
+    from . import fetch
+    yv = fetch.version()
+    check('yt-dlp', bool(yv), yv or 'not found (only to edit from a link)', fetch.install_hint(), optional=True)
     from . import library
     n = len(library.index())
     check('asset library', True, f'{n} assets ({len(library.dirs())} folders)' + ('' if library.dirs() else ' - add yours: reelfx library add DIR'))

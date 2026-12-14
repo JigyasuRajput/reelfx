@@ -48,7 +48,7 @@ TEMPLATES = [
 ]
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
-STAGES = [('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
+STAGES = [('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
           ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
@@ -129,6 +129,12 @@ def update(j, log):
     for key, label, pct in STAGES:
         if key in txt and pct >= j.get('progress', 0):
             j['progress'], j['stage'] = pct, label
+    dl = re.findall(r'fetch: downloading (\d+)% of ([^\n]+)', txt)
+    if dl and 'fetch: done' not in txt:          # a link: the download's own percentage (picture first, then the sound)
+        pct, size = int(dl[-1][0]), dl[-1][1].strip()
+        snd = size.endswith('(sound)')
+        j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
+        j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
     j['tail'] = txt[-600:]
 
 
@@ -156,12 +162,16 @@ def common_args(o, inp, work):
     return a
 
 
-def plan_summary(pid):
+def plan_summary(pid, clips=False):
     d = project_dir(pid)
     edl_f, tl_f, ws_f = (os.path.join(d, 'plan', 'build', x) for x in ('edl.json', 'timeline.json', 'words_src.json'))
     edl = json.load(open(edl_f))
     ws = json.load(open(ws_f)) if os.path.exists(ws_f) else []
-    return dict(edl=edl, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
+    best = []
+    if clips and ws and ws[-1]['t1'] > 75:          # a long video (not trimmed): its best 20-60 s clips, for shorts
+        from .. import brain
+        best = brain.best_clips(ws, ws[-1]['t1'])
+    return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
                 timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:4000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
 
@@ -297,6 +307,22 @@ class H(BaseHTTPRequestHandler):
                 meta = dict(id=pid, file=name, w=w, h=h, duration=dur, created=time.time())
                 json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                 return self.send_json(dict(meta, url=f'/files/{pid}/{name}'))
+            if p == '/api/fetch':                                   # a link (YouTube, a podcast...) -> a new project, like an upload
+                from .. import fetch
+                url = str(self.body().get('url') or '').strip()
+                if not fetch.is_url(url) or len(url) > 2000:
+                    return self.send_json({'error': 'Paste a link that starts with http:// or https://'}, 400)
+                if not fetch.ytdlp():
+                    return self.send_json({'error': f'Getting videos from links needs yt-dlp. Install it once ({fetch.install_hint()}), then try again.'}, 400)
+                pid = uuid.uuid4().hex[:12]
+                d = project_dir(pid); os.makedirs(d, exist_ok=True)
+
+                def got():
+                    sj = json.load(open(os.path.join(d, 'source.json')))
+                    meta = dict(id=pid, file=sj['file'], w=sj['w'], h=sj['h'], duration=sj['duration'], created=time.time(), source=url, title=sj['title'])
+                    json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
+                    return dict(meta, url=f'/files/{pid}/{sj["file"]}')
+                return self.send_json({'job': new_job('fetch', pid, ['fetch', url, '-o', d], after=got)})
             if p == '/api/merge':                                   # several uploaded clips -> one new project with the joined video
                 o = self.body(); ids = o.get('ids') or []
                 if len(ids) < 2:
@@ -324,7 +350,8 @@ class H(BaseHTTPRequestHandler):
                 os.makedirs(os.path.join(project_dir(pid), 'plan'), exist_ok=True)   # where the transcript starts, for word fixes
                 json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0},
                           open(os.path.join(project_dir(pid), 'plan', 'trim.json'), 'w'))
-                return self.send_json({'job': new_job('analyze', pid, args, after=lambda: plan_summary(pid))})
+                whole = o.get('start') in (None, '') and o.get('end') in (None, '')
+                return self.send_json({'job': new_job('analyze', pid, args, after=lambda: plan_summary(pid, clips=whole))})
             if p == '/api/word':                                    # fix a word whisper misheard; every template's captions use it
                 o = self.body(); pid = o['id']
                 w = re.sub(r'\s+', ' ', str(o.get('w') or '')).strip()
@@ -358,6 +385,10 @@ class H(BaseHTTPRequestHandler):
                 n = len([f for f in os.listdir(project_dir(pid)) if f.startswith('edit_') and f.endswith('.mp4')]) + 1
                 out = os.path.join(project_dir(pid), f'preview_{t["id"]}_{int(time.time())}.mp4' if o.get('preview') else f'edit_{n:02d}_{t["id"]}.mp4')
                 work = os.path.join(project_dir(pid), 'work_' + t['id'])
+                if o.get('clip') not in (None, '') and not o.get('preview') and not o.get('live'):   # one of the best clips, as its own short
+                    k = int(o['clip'])
+                    out = os.path.join(project_dir(pid), f'short{k}_{t["id"]}.mp4')
+                    work = os.path.join(project_dir(pid), f'work_{t["id"]}_short{k}')
                 live = bool(o.get('live'))                     # live preview: build the edit page only; the app plays it
                 args = t['cmd'] + common_args(o, inp, work) + (['--no-render'] if live else ['-o', out] + (['--draft'] if o.get('preview') else []))
                 if o.get('preview') and not live:

@@ -65,11 +65,13 @@ reelfx app
 - **Manual:** pick a template on the left, drag effects from the right onto the timeline, and export. No AI needed.
 - **Live preview:** what you pick plays live in the Preview tab and updates as you change things; Export is the only render.
 - **Several clips?** Drop them together, put them in order, press **Join clips**, then edit them as one video.
+- **Paste a link, get shorts:** paste a YouTube, podcast or talk link. reelfx downloads it on your computer, finds the 3 best clips (a strong first line, one complete thought) and exports each one as its own 9:16 short, following the speaker. With or without AI. Only use your own videos or videos you have permission to clip.
 
 **2. One command.**
 
 ```bash
 reelfx hype my-clip.mp4        # or studio, grid, float, keynote, doodle, glass, papercut, creator…
+reelfx shorts https://youtu.be/… --template float    # a link or long video -> its 3 best clips, each edited as a short
 ```
 
 **3. With your AI agent.** In Claude Code, Cursor or any agent that speaks MCP, just say:
