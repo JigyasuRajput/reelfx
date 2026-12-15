@@ -28,7 +28,7 @@ STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
 # id, name, command, what it is for (Claude reads this too), options the panel shows, default format.
 # FAST: 2D looks that never cut you out of the background, so they render in a fraction of the time.
-FAST = {'custom', 'creator', 'signature', 'story', 'float'}
+FAST = {'custom', 'creator', 'signature', 'story', 'float', 'phonk'}
 TEMPLATES = [
     dict(id='custom', name='Captions & Effects', cmd=['custom'], desc='Your full video with a caption style, plus any effects you drag onto parts of it: text styles, confetti, zoom, B&W, titles. No cuts unless you ask.', opts=[], fmt='9:16', tag='Custom', cats=['captions', 'party']),
     dict(id='keynote', name='Keynote', cmd=['keynote'], desc='Cinematic product-film edit: graded shots with letterbox and flares, big serif words behind the head, the speaker over live motion graphics, an orange 3D word spiral, name lower third, counting numbers. Founders, tech, interviews.', opts=['words', 'palette'], palettes=['ember', 'ion', 'mono'], fmt='9:16', tag='Skill', cats=['cinematic']),
@@ -41,6 +41,7 @@ TEMPLATES = [
     dict(id='scenes', name='Scenes', cmd=['scenes'], desc='You are moved into cinematic rooms that change on key words behind a 3D satin ribbon, paper silhouette scene, face-tracking HUD. Showpiece, boring or messy rooms.', opts=['words'], fmt='9:16', tag='Showpiece', cats=['cinematic', '3d']),
     dict(id='float', name='Float', cmd=['float'], desc='Your clip in a glass frame that floats and moves in 3D over a living gradient (green, then ocean, sunset, violet as you talk); key words fly in as 3D glass type while the frame steps back. Fast: no cutout. Explainers, podcasts, tips.', opts=['words'], fmt='9:16', tag='Fast', cats=['cinematic', 'viral']),
     dict(id='spiral', name='Spiral', cmd=['spiral'], desc='Your own room stays as it is: you flicker in like a hologram, then key words land behind your head as big 3D type with a flash, and on a few of them glowing 3D spiral lines wind round, passing behind you and in front of you. Hooks, launches, hype lines.', opts=['words', 'palette'], palettes=['ice', 'neon', 'gold', 'lime'], fmt='9:16', tag='New', cats=['cinematic', 'viral']),
+    dict(id='phonk', name='Phonk', cmd=['phonk'], desc='Hard fan edit: crushed, sharp picture, small glowing caps typed letter by letter, the screen flashes red on a shout, then a vertical blur snaps into a slow-motion reaction with the punchline and a skull as the beat drops. Reactions, debates, sports, streams.', opts=['words', 'hook'], fmt='9:16', tag='New', cats=['viral']),
     dict(id='story', name='Story', cmd=['story'], desc='Storytime: your clip in a floating card on a colour that shifts per chapter, receipts/screenshots slap on, typed captions. Stories with proof.', opts=['palette'], palettes=['royal', 'sunset', 'mint', 'mono'], fmt='9:16', tag='Storytime', cats=['story']),
     dict(id='creator', name='Creator', cmd=['creator'], desc='Energetic: hook title, outlined captions, white-box hero words beside you, yellow keywords, emoji. Fast opinions, explainers, Hinglish talk.', opts=['words', 'hook'], fmt='9:16', tag='Viral', cats=['viral']),
     dict(id='signature', name='Signature', cmd=['signature'], desc='Motivational: picture band, tall Anton captions, red words, full-screen red title cards on key words. Slow, reflective lines.', opts=['words'], fmt='9:16', tag='Motivational', cats=['cinematic', 'story']),
@@ -49,7 +50,7 @@ TEMPLATES = [
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
 STAGES = [('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
-          ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55),
+          ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55), ('phonk:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
 

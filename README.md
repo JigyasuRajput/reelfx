@@ -102,6 +102,7 @@ A template is the whole edit in one go. Effects (text styles, overlays, zooms) g
 | **Paper Cut** | paper collage, scissor cuts, ransom letters | Pro |
 | **Float** | your clip in a glass frame floating over a moving gradient, 3D glass words | ⚡ Fast |
 | **Spiral** | your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing spiral lines wind round a few of them | New |
+| **Phonk** | hard fan edit: crushed picture, glowing typed caps, red flash on shouts, a blur that snaps into a slow-motion reaction with the punchline on the beat drop | ⚡ Fast, new |
 | **Clone** | you two or three times in the same shot: clones from your other takes glitch in, Studio-style captions, a call-to-action end card | Claude / CLI |
 | **Creator** | outlined captions, white-box hero words, emoji | ⚡ Fast |
 | **Signature** | Anton captions, red title cards | ⚡ Fast |

@@ -190,6 +190,14 @@ def main(argv=None):
     sp.add_argument('--palette', choices=['ice', 'neon', 'gold', 'lime'], help='spiral and glow colours (default: ice)')
     sp.add_argument('--no-captions', action='store_true')
 
+    ph = sub.add_parser('phonk', help='hard fan-edit style: crushed, sharp picture, small glowing caps typed letter by letter, red flash on shouts, a vertical blur that snaps into a slow-motion reaction with the punchline and a skull on the beat drop (fast, no cutout)'); common(ph)
+    ph.add_argument('--words', help='key words that glow in their own colour, comma-separated (default: picked by the editor brain)')
+    ph.add_argument('--hook', help='narrator line typed at the top at the start, e.g. "who is the goat?"')
+    ph.add_argument('--punch', help='punchline at the end, e.g. "Dhoni won?" (default: the strongest word)')
+    ph.add_argument('--music', help='your own track (its drop is lined up with the ending), or none (default: a plain beat from the bundled CC0 sounds)')
+    ph.add_argument('--handle', help='your name, typed small near the bottom')
+    ph.add_argument('--no-captions', action='store_true')
+
     cl = sub.add_parser('clone', help='you, two or three times in the same shot: clones cut out of your other takes appear with a white glow flash, each voice on its own line, captions per speaker, an end card'); common(cl)
     cl.add_argument('--plan', help='clone plan JSON: the main take pieces, where each clone comes from and when it appears, the lines (see reelfx/looks/clone.py)')
     cl.add_argument('--no-captions', action='store_true')
@@ -514,6 +522,19 @@ def main(argv=None):
         from .looks import spiral
         times = spiral.build(r, replan=a.replan, captions=not a.no_captions, palette=a.palette,
                              words=[w.strip() for w in a.words.split(',')] if a.words else None)
+        smart_cues(r, a, work)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'phonk':                         # full-frame reframe, no cutout needed
+        r = prep.prepare(a.input, work, a.format, cut=not a.no_cut, cut_person=False, start=a.start, end=a.end, smart=a.smart)
+        from .looks import phonk
+        times = phonk.build(r, replan=a.replan, captions=not a.no_captions, hook=a.hook, punch=a.punch, music=a.music, handle=a.handle,
+                            words=[w.strip() for w in a.words.split(',')] if a.words else None)
         smart_cues(r, a, work)
         project.check(work)
         log('snapshots ->', project.snapshot(work, times))
