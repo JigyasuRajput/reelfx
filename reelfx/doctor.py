@@ -88,8 +88,13 @@ def main(fix=False):
           (f'py -3.12 -m venv %USERPROFILE%\\.reelfx\\pose && %USERPROFILE%\\.reelfx\\pose\\Scripts\\pip install mediapipe && curl.exe -L -o %USERPROFILE%\\.reelfx\\pose_landmarker_lite.task {task}' if win else
            f'python3.12 -m venv ~/.reelfx/pose && ~/.reelfx/pose/bin/pip install mediapipe && curl -L -o ~/.reelfx/pose_landmarker_lite.task {task}'), optional=True)
     from . import fetch
+    if fix and not fetch.ytdlp():
+        try:
+            fetch.setup()
+        except SystemExit as e:
+            print(e)
     yv = fetch.version()
-    check('yt-dlp', bool(yv), yv or 'not found (only to edit from a link)', fetch.install_hint(), optional=True)
+    check('link downloads', True, f'ready (yt-dlp {yv})' if yv else 'ready (reelfx gets the downloader with your first link)')
     from . import library
     n = len(library.index())
     check('asset library', True, f'{n} assets ({len(library.dirs())} folders)' + ('' if library.dirs() else ' - add yours: reelfx library add DIR'))
