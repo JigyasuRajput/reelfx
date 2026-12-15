@@ -26,7 +26,7 @@ def use(name):
     if name not in ('beat', 'none') and name not in tracks():
         raise ValueError(f'no such track: {name} (you have: {", ".join(tracks()) or "none yet"})')
     os.makedirs(DIR, exist_ok=True)
-    part = os.path.join(DIR, f'default.{os.getpid()}.part')
+    part = os.path.join(DIR, f'default.{uuid.uuid4().hex}.part')
     with open(part, 'w', encoding='utf-8') as f:
         f.write(name)
     os.replace(part, os.path.join(DIR, 'default.txt'))
@@ -61,6 +61,8 @@ def keep(part, name):
             continue
         os.replace(part, to)
         break
+    else:
+        raise ValueError(f'too many tracks called {stem}; rename the file')
     return use(os.path.basename(to))
 
 

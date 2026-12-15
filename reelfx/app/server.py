@@ -235,19 +235,16 @@ def best_clips(pid, n=None, fresh=False):
     return clips.find(w['words'], input_file(pid)[0], n=n, loud=w['loud']) if w['words'] and w['words'][-1]['t1'] > 75 else []
 
 
-def trim_start(pid):
-    """Where the analyzed part starts (s), or None when the whole video was analyzed."""
-    try:
-        t = json.load(open(os.path.join(project_dir(pid), 'plan', 'trim.json')))
-    except (OSError, ValueError):
-        return None
-    return None if t.get('whole', not t.get('start')) else float(t.get('start') or 0)
-
-
-def clip_finder(ws):
-    """Clips of an analyzed part, in that part's own seconds (the replay graph is the whole video's, so it is left out)."""
+def clips_for(pid, ws):
+    """Clips for the transcript ws that goes with them (to the AI): the whole video's list only when ws really is the whole video, else
+    the clips of that part, in its own seconds (the replay graph is the whole video's, so it is left out)."""
     from .. import clips
-    return clips.find(ws)
+    when = lambda words: [(w['t0'], w['t1']) for w in words]
+    try:
+        whole = json.load(open(os.path.join(project_dir(pid), 'whole.json')))['words']
+    except (OSError, ValueError, KeyError):
+        whole = []
+    return best_clips(pid) if when(whole) == when(ws) else clips.find(ws)
 
 
 def plan_summary(pid, clips=False):
@@ -468,8 +465,7 @@ class H(BaseHTTPRequestHandler):
                     if o.get(k) not in (None, ''):
                         args += [f'--{k}', str(float(o[k]))]
                 os.makedirs(os.path.join(project_dir(pid), 'plan'), exist_ok=True)   # where the transcript starts, for word fixes
-                json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0,
-                           'whole': o.get('start') in (None, '') and o.get('end') in (None, '')},
+                json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0},
                           open(os.path.join(project_dir(pid), 'plan', 'trim.json'), 'w'))
                 whole = o.get('start') in (None, '') and o.get('end') in (None, '')
                 return self.send_json({'job': new_job('analyze', pid, args, work=os.path.join(project_dir(pid), 'plan'), after=lambda: plan_summary(pid, clips=whole))})
@@ -562,7 +558,7 @@ class H(BaseHTTPRequestHandler):
                 edl = json.load(open(edl_f))
                 ws = json.load(open(os.path.join(d, 'plan', 'build', 'words_src.json')))
                 dur = ws[-1]['t1'] if ws else 0
-                clips = (best_clips(pid) if trim_start(pid) is None else clip_finder(ws)) if dur > 75 else None
+                clips = clips_for(pid, ws) if dur > 75 else None
                 try:
                     s = ai_editor.suggest([dict(id=t['id'], name=t['name'], description=t['desc']) for t in TEMPLATES], ws, edl, dur, clips,
                                           prompt=o.get('prompt'), current=o.get('current'), history=o.get('history'))

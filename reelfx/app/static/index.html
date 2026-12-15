@@ -934,6 +934,8 @@ async function fetchLink(ev) {
 }
 // ---- best clips of a long video: pick one to edit, or export each ticked one as its own short
 S.best = [];
+S.made = {};                                              // finished shorts, by project and part: a clip that comes back to the list has its links
+const madeKey = (pid, c) => `${pid}|${c.start}|${c.end}`;
 // the clips are parts of the WHOLE video: their words come from its transcript (S.full), even after a trimmed part was analyzed,
 // and your hero words for the whole video (S.allWords) are kept while you edit one clip (S.cur)
 function inClip(c) { return (S.full || []).filter(x => x.t0 >= c.start - 0.05 && x.t1 <= c.end + 0.05); }
@@ -946,13 +948,12 @@ function clipWords(c) { if (c === S.cur) return S.words; const said = saidIn(c);
 function clipSegs(c) { return S.segs.filter(g => g.t1 > c.start && g.t0 < c.end).map(({label, ...g}) => ({...g, t0:Math.max(g.t0, c.start), t1:Math.min(g.t1, c.end)})); }
 async function moreClips() {
   try {
-    const id = S.project.id, r = await api('/api/clips', { id, n:+$('bestN').value || null });
-    if (S.batch || id !== S.project.id) return;            // an export started meanwhile: it keeps its list
-    const was = S.best; setBest(r.clips);                  // shorts already made keep their links
-    S.best.forEach(c => { const o = was.find(x => x.start === c.start && x.end === c.end); if (o) Object.assign(c, { on:o.on, status:o.status, video:o.video, err:o.err }); }); renderBest();
+    const id = S.project.id, ask = S.ask = (S.ask || 0) + 1, r = await api('/api/clips', { id, n:+$('bestN').value || null });
+    if (S.batch || id !== S.project.id || ask !== S.ask) return;      // an export started (it keeps its list), or you asked again
+    setBest(r.clips);
   } catch (e) { setStage('⚠ ' + e.message, 0); }
 }
-function setBest(list) { S.best = (list || []).map((c, k) => ({...c, on:k < 5})); renderBest(); }      // a long list: the first five are ticked, tick more if you want
+function setBest(list) { S.best = (list || []).map((c, k) => ({...c, on:k < 5, ...(S.made[madeKey(S.project.id, c)] || {})})); renderBest(); }      // a long list: the first five are ticked, tick more if you want
 const tplName = (id) => (S.templates.find(t => t.id === id) || { name:id }).name;
 function renderBest() {
   const on = S.best.length > 0, was = $('best').style.display !== 'none'; $('best').style.display = on ? '' : 'none';
@@ -981,16 +982,17 @@ async function exportShorts() {
   if (!auto && (!S.tpl || S.tpl.id !== $('bestTpl').value)) selectTpl($('bestTpl').value);
   if (!S.tpl) { S.autoTpl = true; selectTpl('float'); S.autoTpl = false; }
   if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
-  const todo = ks.map(k => S.best[k]);                     // these clips, whatever happens to the list meanwhile
+  const todo = ks.map(k => S.best[k]), pid = S.project.id;  // these clips of this video with these settings, whatever is opened meanwhile
+  const asks = todo.map((c, i) => ({ ...exportBody(), start:c.start, end:c.end, clip:ks[i] + 1, words:clipWords(c), segments:clipSegs(c),
+    ...(auto ? { template:c.template, hook:null, card:null, palette:null } : {}) }));
   S.batch = true; S.stopAll = false; let ok = 0;
   todo.forEach(c => Object.assign(c, { status:'Waiting…', video:null })); renderBest();
   for (const [i, c] of todo.entries()) {
     c.status = 'Rendering…'; renderBest();
     try {
-      const { job } = await api('/api/render', { ...exportBody(), start:c.start, end:c.end, clip:ks[i] + 1, words:clipWords(c), segments:clipSegs(c),
-        ...(auto ? { template:c.template, hook:null, card:null, palette:null } : {}) });
+      const { job } = await api('/api/render', asks[i]);
       const res = await watchP(job, `Short ${i + 1} of ${todo.length} · `);
-      Object.assign(c, { status:'done', video:res.video }); ok++;
+      Object.assign(c, S.made[madeKey(pid, c)] = { status:'done', video:res.video }); ok++;
     } catch (e) {
       Object.assign(c, { status:'error', err:e.message });
       if (S.stopAll || /cancel/i.test(e.message)) { todo.slice(i + 1).forEach(x => x.status = ''); break; }

@@ -83,17 +83,18 @@ def cut_transcript(orig, start, end, b, trimmed):
         key = json.dumps([f, os.path.getmtime(f), start, end])
     except (OSError, ValueError):                          # none yet, or unreadable: transcribe this part as usual
         return False
-    if os.path.exists(kf) and open(kf).read() == key and os.path.exists(f'{b}/words_src.json'):
+    wav, out = f'{b}/src.wav', f'{b}/words_src.json'
+    if (os.path.exists(kf) and open(kf).read() == key and os.path.exists(out) and fresh(wav, trimmed)
+            and os.path.exists(f'{wav}.key') and open(f'{wav}.key').read() == trimmed and fresh(out, wav)):
         return True                                        # already these words (and any you corrected since)
     a = float(start or 0); z = float(end) if end is not None else 1e9
     ws = [dict(w, t0=round(max(w['t0'] - a, 0), 3), t1=round(min(w['t1'], z) - a, 3)) for w in whole
           if (w['t0'] + w['t1']) / 2 > a and (w['t0'] + w['t1']) / 2 < z]
     if not ws:
         return False
-    wav = f'{b}/src.wav'
     run(['ffmpeg', '-v', 'error', '-y', '-i', trimmed, '-vn', '-ac', '1', '-ar', '16000', wav])
     open(f'{wav}.key', 'w').write(trimmed)
-    with open(f'{b}/words_src.json', 'w') as fh:
+    with open(out, 'w') as fh:
         json.dump(ws, fh, indent=0)
     open(kf, 'w').write(key)
     log('transcript: this part of the whole video')

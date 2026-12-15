@@ -280,11 +280,13 @@ def build(r, replan=False, captions=True, words=None, hook=None, punch=None, mus
     tk, ff = f'{b}/src_trim.key', f'{b}/plan_phonk.from'
     this = json.dumps([open(tk).read() if r['src'].endswith('src_trim.mp4') and os.path.exists(tk) else r['src'], r['segs'], W, H])
     moved = os.path.exists(ff) and open(ff).read() != this
-    open(ff, 'w').write(this)
     if replan or words or hook or punch or handle or moved or not os.path.exists(pf):
         P = plan(tl, M, words, hook, punch, handle)
         aim(P['end'], r, H > W * 1.5)
-        json.dump(P, open(pf, 'w'), indent=1, ensure_ascii=False)
+        with open(pf, 'w') as fh:
+            json.dump(P, fh, indent=1, ensure_ascii=False)
+    with open(ff, 'w') as fh:                              # only now: a build stopped before this makes the new plan next time
+        fh.write(this)
     P = json.load(open(pf))
     E = P['end']
     total = M + E['dur']
