@@ -49,7 +49,7 @@ TEMPLATES = [
 ]
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
-STAGES = [('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
+STAGES = [('fetch: setting up the downloader', 'Setting up the downloader (first time only)', 2), ('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
           ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55), ('phonk:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
@@ -405,8 +405,6 @@ class H(BaseHTTPRequestHandler):
                 url = str(self.body().get('url') or '').strip()
                 if not fetch.is_url(url) or len(url) > 2000:
                     return self.send_json({'error': 'Paste a link that starts with http:// or https://'}, 400)
-                if not fetch.ytdlp():
-                    return self.send_json({'error': f'Getting videos from links needs yt-dlp. Install it once ({fetch.install_hint()}), then try again.'}, 400)
                 pid = uuid.uuid4().hex[:12]
                 d = project_dir(pid); os.makedirs(d, exist_ok=True)
 

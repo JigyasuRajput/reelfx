@@ -90,7 +90,7 @@ Paste a YouTube link (or a podcast, talk or interview: any link [yt-dlp](https:/
 
 How clips are picked, with no AI: whole sentences, 8 to 60 seconds, scored on what viewers replayed most (YouTube's own graph, when the video has one), a strong first line, a question that gets its answer, and a shout or laugh near the end. It cannot follow a joke or a story the way a person does. With an AI connected, ask it for one clip at a time (*"find the funniest moment and make it Phonk"*): it reads the transcript and the same list, picks the part, the template and the words, and you export that edit. **Export shorts** always uses reelfx's own list. In Claude over MCP, the agent can do the whole batch, punchlines included.
 
-Downloading needs yt-dlp, once: `brew install yt-dlp` on a Mac, `winget install yt-dlp.yt-dlp` on Windows (or `pip install yt-dlp` on either). `reelfx doctor` says if it's there.
+There is nothing to install for this: reelfx brings its own downloader (yt-dlp, a few MB, in `~/.reelfx/yt-dlp`) and gets a newer one by itself when a site stops working with the old one.
 
 From a terminal, every command takes a link wherever it takes a file (downloaded once into `~/.reelfx/downloads`, reused after that):
 
@@ -184,7 +184,7 @@ irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex
 
 It clones reelfx to `~\reelfx`, installs Git, Python, Node and FFmpeg with winget if they're missing, downloads whisper.cpp's Windows build into `~\.reelfx\whisper`, makes the Python venv, puts `reelfx` on your PATH (`~\.reelfx\bin`), links the agent skills and downloads a Whisper model. Open a new terminal afterwards so the PATH change applies. `reelfx`, the app and the MCP server work the same as on a Mac.
 
-Requirements: Python 3.10+, Node 18+ (for `npx`), ffmpeg, whisper.cpp with a model, optionally yt-dlp to edit from a link (`brew install yt-dlp`, `winget install yt-dlp.yt-dlp` or `pip install yt-dlp`), and optionally mflux for world swap.
+Requirements: Python 3.10+, Node 18+ (for `npx`), ffmpeg, whisper.cpp with a model, and optionally mflux for world swap.
 
 ```bash
 brew install ffmpeg whisper-cpp node
@@ -213,7 +213,7 @@ Environment (all optional):
 | `REELFX_SFX` | effect sound volume, 0 to 1 (default `0.4`, sits under the voice; `0` mutes SFX) |
 | `REELFX_STYLES` | folder for your own styles (default `~/.config/reelfx/styles`) |
 | `REELFX_HYPERFRAMES` | HyperFrames CLI version for npx (default `hyperframes@0.9.46`) |
-| `REELFX_YTDLP` | path to `yt-dlp`, if it isn't on your PATH (to edit from a link) |
+| `REELFX_YTDLP` | use this `yt-dlp` instead of the one reelfx gets for itself |
 
 ## Edit with Claude or any AI agent (optional)
 
