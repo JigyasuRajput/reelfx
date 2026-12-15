@@ -823,7 +823,7 @@ function editWord(s) {
       s.textContent = w; s.classList.add('fixed');
       const o = norm(old), n = norm(w);
       if (o && S.words.includes(o)) S.words = [...new Set(S.words.map(x => x === o ? n : x))];
-      if (S.timed[+s.dataset.i]) S.timed[+s.dataset.i].w = w;
+      if (S.timed[+s.dataset.i]) S.timed[+s.dataset.i].w = w;      // (S.full is the same list after a whole-video analysis)
       S.fixRev = (S.fixRev || 0) + 1; renderChips(); setStage('Word fixed. The preview updates with it.', 0);
     } catch (e) { $('leftErr').textContent = e.message; }
   };
@@ -893,17 +893,23 @@ function loadProject(j, name) {
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
     setStage('Loaded. Analyze speech, pick a template, or add effects.', 0); refresh();
-    $('start').value = ''; $('end').value = ''; S.best = []; renderBest();
+    $('start').value = ''; $('end').value = ''; S.best = []; S.full = []; S.allWords = []; S.cur = null; renderBest();
     if (S.mode === 'ai' || j.source) S.analyzing = analyzeP().catch(() => {});   // AI mode or a link: listen right away (a long video gets its best clips)
   }
 }
 
 function setStage(t, p) { $('stage').textContent = t; if (p !== undefined) $('barFill').style.width = p + '%'; }
 async function watch(jobId, onDone, onErr, prefix) {
+  let lost = 0;
   S.job = jobId; $('cancelBtn').style.display = ''; refresh();
   while (true) {
     await new Promise(r => setTimeout(r, 900));
-    const j = await api('/api/job/' + jobId);
+    let j;
+    try { j = await api('/api/job/' + jobId); lost = 0; }
+    catch (e) {                                            // a hiccup: keep asking for ~10 s, then let go so you can export again
+      if (++lost < 10 && !/no such job/.test(e.message)) continue;
+      j = { status:'error', error:/no such job/.test(e.message) ? 'reelfx was restarted while this was running. Try again.' : 'Lost contact with reelfx. Is it still running?' };
+    }
     setStage((prefix || '') + (j.stage || 'Working…'), j.progress || 2);
     if (j.status === 'done') { S.job = null; $('cancelBtn').style.display = 'none'; refresh(); onDone(j.result); return; }
     if (j.status === 'error') { S.job = null; $('cancelBtn').style.display = 'none'; refresh(); setStage('⚠ ' + (j.error || 'failed'), 0); if (onErr) onErr(j.error || 'failed'); return; }
@@ -923,8 +929,15 @@ async function fetchLink(ev) {
 }
 // ---- best clips of a long video: pick one to edit, or export each ticked one as its own short
 S.best = [];
-function inClip(c) { return S.timed.filter(x => x.t0 >= c.start - 0.05 && x.t1 <= c.end + 0.05); }
-function clipWords(c) { const said = new Set(inClip(c).map(x => norm(x.w))); return S.words.filter(w => said.has(norm(w))); }
+// the clips are parts of the WHOLE video: their words come from its transcript (S.full), even after a trimmed part was analyzed,
+// and your hero words for the whole video (S.allWords) are kept while you edit one clip (S.cur)
+function inClip(c) { return (S.full || []).filter(x => x.t0 >= c.start - 0.05 && x.t1 <= c.end + 0.05); }
+const saidIn = (c) => new Set(inClip(c).map(x => norm(x.w)));
+function allWords() {
+  if (!S.cur) return S.words;
+  const here = saidIn(S.cur); return [...new Set([...S.allWords.filter(w => !here.has(norm(w))), ...S.words])];
+}
+function clipWords(c) { if (c === S.cur) return S.words; const said = saidIn(c); return allWords().filter(w => said.has(norm(w))); }
 function clipSegs(c) { return S.segs.filter(g => g.t1 > c.start && g.t0 < c.end).map(({label, ...g}) => ({...g, t0:Math.max(g.t0, c.start), t1:Math.min(g.t1, c.end)})); }
 function renderBest() {
   const on = S.best.length > 0, was = $('best').style.display !== 'none'; $('best').style.display = on ? '' : 'none';
@@ -941,7 +954,7 @@ function renderBest() {
 }
 function useClip(k) {
   const c = S.best[k]; $('start').value = c.start; $('end').value = c.end;
-  S.words = clipWords(c); renderChips(); showVid('src'); $('srcVid').currentTime = c.start; renderBest();
+  const mine = clipWords(c); S.allWords = allWords(); S.cur = c; S.words = mine; renderChips(); showVid('src'); $('srcVid').currentTime = c.start; renderBest();
   setStage(`Clip ${k + 1}: ${fmtT(c.start)}–${fmtT(c.end)}. Pick a template, then Export (or Export shorts for every ticked clip).`, 0);
 }
 function watchShort(k) { const v = S.best[k].video; $('outVid').src = v + '?t=' + Date.now(); $('dl').href = v; $('vtOut').style.display = ''; showVid('out'); }
@@ -950,7 +963,7 @@ async function exportShorts() {
   if (!S.tpl || S.tpl.id !== $('bestTpl').value) selectTpl($('bestTpl').value);
   if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
   ks.forEach(k => Object.assign(S.best[k], { status:'Waiting…', video:null })); renderBest();
-  let ok = 0;
+  let ok = 0; S.stopAll = false;
   for (const [i, k] of ks.entries()) {
     const c = S.best[k]; c.status = 'Rendering…'; renderBest();
     try {
@@ -959,22 +972,23 @@ async function exportShorts() {
       Object.assign(c, { status:'done', video:res.video }); ok++;
     } catch (e) {
       Object.assign(c, { status:'error', err:e.message });
-      if (/cancel/i.test(e.message)) { ks.slice(i + 1).forEach(k2 => S.best[k2].status = ''); renderBest(); break; }
+      if (S.stopAll || /cancel/i.test(e.message)) { ks.slice(i + 1).forEach(k2 => S.best[k2].status = ''); renderBest(); break; }
     }
     renderBest();
   }
   setStage(`${ok} of ${ks.length} short${ks.length > 1 ? 's' : ''} ready. Watch or download each one under Best clips.`, ok ? 100 : 0);
   const first = ks.find(k => S.best[k].status === 'done'); if (first !== undefined) watchShort(first);
 }
-async function cancelJob() { if (S.job) await api(`/api/job/${S.job}/cancel`, {}); }
+async function cancelJob() { S.stopAll = true; if (S.job) await api(`/api/job/${S.job}/cancel`, {}); }
 const trim = () => ({ start:$('start').value || null, end:$('end').value || null });
 async function analyze(done) {
   if (!S.project) return; $('leftErr').textContent = '';
   try {
-    const { job } = await api('/api/analyze', { id:S.project.id, ...trim() });
+    const part = trim(), whole = !part.start && !part.end;
+    const { job } = await api('/api/analyze', { id:S.project.id, ...part });
     watch(job, (res) => {
       S.analyzed = true; S.timed = res.timed || []; $('trBox').style.display = '';
-      if (!$('start').value && !$('end').value) { S.best = (res.clips || []).map(c => ({...c, on:true})); renderBest(); }
+      if (whole) { S.full = S.timed; S.cur = null; S.best = (res.clips || []).map(c => ({...c, on:true})); renderBest(); }
       $('transcript').innerHTML = res.words.map((w, i) => `<span data-i="${i}" title="Click: hero word · Double-click: fix the spelling">${w.replace(/</g, '&lt;')}</span>`).join(' ');
       document.querySelectorAll('#transcript span').forEach(s => {      // click: hero word; double-click: fix it (the click waits so a double-click doesn't toggle twice)
         s.onclick = () => { if (s.querySelector('input')) return; clearTimeout(s._t); s._t = setTimeout(() => toggleWord(s.textContent), 220); };
@@ -987,7 +1001,7 @@ async function analyze(done) {
       setStage(S.best.length ? `Found the ${S.best.length} best clips. Pick a template, then Export shorts (or Edit this clip).`
         : S.mode === 'ai' ? 'Analyzed. Tell the AI what you want.' : 'Analyzed. Pick a template, then Export.', 0); refresh();
       if (done) done();
-    });
+    }, (e) => { if (done) done(new Error(e)); });
   } catch (e) { $('leftErr').textContent = e.message; if (done) done(e); }
 }
 // ---- AI mode: your prompt -> the AI fills in the editor (template, words, settings, effects on the timeline)
@@ -1012,7 +1026,7 @@ function fxLabel(g) {
 }
 function applyPlan(s) {
   selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
-  S.words = [...new Set((s.words || []).map(norm))]; renderChips();
+  S.cur = null; S.words = [...new Set((s.words || []).map(norm))]; renderChips();
   $('start').value = s.start != null ? s.start : ''; $('end').value = s.end != null ? s.end : '';
   $('hook').value = s.hook || ''; $('card').value = s.card || '';
   $('capSw').classList.toggle('on', s.captions !== false); $('smartSw').classList.toggle('on', !!s.smart); $('cutSw').classList.toggle('on', !!s.cut);

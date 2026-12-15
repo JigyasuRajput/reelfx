@@ -101,8 +101,11 @@ def download(url, dest):
         raise SystemExit('reelfx fetch: that link has no video (an audio-only podcast?). reelfx needs a video with a person talking.')
     if not info['audio']:
         log('fetch: warning: the video has no sound, so there is nothing to transcribe')
-    json.dump(dict(url=url, title=title or os.path.basename(path), file=os.path.basename(path), duration=round(info['dur'], 2),
-                   w=info['w'], h=info['h']), open(os.path.join(dest, 'source.json'), 'w'), indent=1, ensure_ascii=False)
+    part = os.path.join(dest, 'source.json.part')           # written whole or not at all
+    with open(part, 'w', encoding='utf-8') as fh:
+        json.dump(dict(url=url, title=title or os.path.basename(path), file=os.path.basename(path), duration=round(info['dur'], 2),
+                       w=info['w'], h=info['h']), fh, indent=1, ensure_ascii=False)
+    os.replace(part, os.path.join(dest, 'source.json'))
     log(f'fetch: done {os.path.basename(path)} ({info["w"]}x{info["h"]}, {info["dur"]:.0f} s)')
     return path
 
@@ -114,7 +117,11 @@ def cached(url):
     d = os.path.join(CACHE, hashlib.sha1(url.strip().encode()).hexdigest()[:12])
     sj = os.path.join(d, 'source.json')
     if os.path.exists(sj):
-        f = os.path.join(d, json.load(open(sj)).get('file', ''))
+        try:
+            name = json.load(open(sj, encoding='utf-8')).get('file')
+        except (OSError, ValueError, AttributeError):      # a broken note: download again
+            name = None
+        f = os.path.join(d, os.path.basename(name or '-'))
         if os.path.isfile(f):
             log(f'fetch: already downloaded {os.path.basename(f)}')
             return f
