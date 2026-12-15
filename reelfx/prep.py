@@ -30,7 +30,7 @@ def transcribe(src, b):
         if not wc:
             raise SystemExit('reelfx: whisper.cpp (whisper-cli) not found. Run reelfx doctor for the fix.')
         threads = str(min(os.cpu_count() or 4, 8))    # whisper's default is 4; CPU-only machines (most Windows PCs) gain the most
-        run([wc, '-m', whisper_model(), '-f', wav, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np'],
+        run([wc, '-m', whisper_model(), '-f', wav, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np', '-pp'],   # -pp: progress, for the app
             heavy=True, stdout=subprocess.DEVNULL)
         raw = json.load(open(f'{b}/whisper.json'))['transcription']
         words = []
@@ -383,7 +383,8 @@ def alpha_at(path, t, W, H, scale=8):
 
 
 # ---------------------------------------------------------------- entry point
-def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=None, smart=False, lock=False):
+def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=None, smart=False, lock=False, light=False):
+    """light=True: transcript and timeline only (no face scan, no reframed cam, no cutout), for analysing long videos."""
     src = orig = os.path.abspath(src)
     b, assets = f'{work}/build', f'{work}/assets'
     os.makedirs(b, exist_ok=True); os.makedirs(assets, exist_ok=True)
@@ -422,13 +423,14 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
                 nxt.append((round(a1, 3), x1))
         segs = nxt
     m, dur = cutmap(segs)
-    cx = speaker_x(src, b, info) if info['w'] / info['h'] > W / H + 0.01 else 0.5
+    cx = speaker_x(src, b, info) if not light and info['w'] / info['h'] > W / H + 0.01 else 0.5
     if lock and isinstance(cx, list):                   # locked-off camera inside each shot (effects that need a still background)
         med = {}
         for t, x, k in cx:
             med.setdefault(k, []).append(x)
         cx = [[t, round(sorted(med[k])[len(med[k]) // 2], 3), k] for t, x, k in cx]
-    render_cam(src, b, assets, info, segs, W, H, cx)
+    if not light:
+        render_cam(src, b, assets, info, segs, W, H, cx)
     cw = []
     for w in words:
         t0, t1 = to_cut(w['t0'], m, dur), to_cut(w['t1'], m, dur)
@@ -436,7 +438,7 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
             cw.append(dict(w=w['w'], t0=t0, t1=t1, db=w.get('db', -30)))
     json.dump(dict(segments=m, duration=dur, W=W, H=H, words=cw), open(f'{b}/timeline.json', 'w'), indent=0)
     log(f'{fmt} {W}x{H}: {info["dur"]:.1f}s -> {dur:.1f}s after silence cut, {len(cw)} words')
-    if cut_person:
+    if cut_person and not light:
         cutout(b, assets, W, H)
     shots = []                                          # output times where the camera shot changes
     if isinstance(cx, list):

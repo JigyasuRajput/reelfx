@@ -19,6 +19,22 @@ def write(work, index_html, name):
     open(f'{work}/index.html', 'w').write(index_html)
 
 
+def made_from(work, what):
+    """Say what a work folder is for (video, part, options). When that changed, its saved plans (words, timings) are for something
+    else and are removed, so the next build makes new ones; everything else in the folder checks itself."""
+    import glob
+    what, f = json.dumps(what), os.path.join(work, 'made_from.json')
+    try:
+        if open(f, encoding='utf-8').read() == what:
+            return
+    except OSError:
+        pass
+    for p in glob.glob(os.path.join(glob.escape(work), 'build', 'plan_*.json')):
+        os.remove(p)
+    os.makedirs(work, exist_ok=True)
+    open(f, 'w', encoding='utf-8').write(what)
+
+
 def check(work):
     """HyperFrames' check (lint, runtime, layout) plus the Reels/TikTok/Shorts safe zones on 9:16 edits.
     Words behind the head and captions over the picture overlap on purpose, so only errors and safe-zone problems are logged.

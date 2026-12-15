@@ -18,6 +18,7 @@ JOBS = {}
 INSTRUCTIONS = """reelfx edits talking-head videos (reels, shorts, podcasts) locally. Work like a human editor, in a loop:
 0. Several clips? merge(videos) first, then edit the joined file.
 1. analyze(video) - read the transcript, hero words, moments, suggested template and (for long videos) best clips.
+   video may be a link (YouTube, a podcast, a talk): analyze downloads it and names the file to use after that.
 2. Decide the template (templates()), hero words, format, grade, trim, and optional effects (effects()).
    If the template has a skill (templates() shows it), call skill(template) and follow its rules: it is the style guide.
 3. preview(...) - builds the edit WITHOUT rendering and returns its frames as an image. LOOK at them.
@@ -41,6 +42,14 @@ def _clip_id(video):
 
 
 def _video(path):
+    from . import fetch
+    if fetch.is_url(path):                     # a link: downloaded once (yt-dlp), then the same file every call
+        import contextlib, sys
+        with contextlib.redirect_stdout(sys.stderr):
+            try:
+                return fetch.cached(path)
+            except SystemExit as e:
+                raise ValueError(str(e))
     p = os.path.abspath(os.path.expanduser(path))
     if not os.path.isfile(p):
         raise ValueError(f'video not found: {p}')
@@ -152,7 +161,10 @@ def merge(videos: list[str], output: str | None = None, crossfade: float = 0.0, 
 
 
 @mcp.tool(description='Analyze a video: transcript with timings, smart cuts (fillers/retakes), hook score and advice, hero words, '
-                      'moments (reveal, contrast, money, question...), suggested template, and best 20-60 s clips for long videos.')
+                      'moments (reveal, contrast, money, question...), suggested template, and best 20-60 s clips for long videos. '
+                      'video can be a file path or an http(s) link (YouTube, a podcast, a talk: anything yt-dlp supports); a link is '
+                      'downloaded once (best MP4 up to 1080p) and the result names the file to use with preview/render. '
+                      'Only edit videos the user owns or has permission to clip.')
 def analyze(video: str, start: float | None = None, end: float | None = None) -> str:
     v = _video(video)
     work = os.path.join(HOME, _clip_id(v), 'plan')
@@ -160,7 +172,8 @@ def analyze(video: str, start: float | None = None, end: float | None = None) ->
     r = _run(a)
     ws = json.load(open(os.path.join(work, 'build', 'words_src.json')))
     timed = ' '.join(f'[{w["t0"]:.1f}] {w["w"].strip()}' if i % 10 == 0 else w['w'].strip() for i, w in enumerate(ws))
-    return f'{r.stdout.strip()}\n\nTRANSCRIPT (source seconds in brackets)\n{timed}'
+    head = f'VIDEO FILE (downloaded from the link; use this path from now on): {v}\n\n' if v != video else ''
+    return f'{head}{r.stdout.strip()}\n\nTRANSCRIPT (source seconds in brackets)\n{timed}'
 
 
 @mcp.tool(description='Build the edit WITHOUT rendering (fast) and return a contact sheet of its frames so you can look at it. '
@@ -307,6 +320,7 @@ Work in this loop and do not skip steps:
 @mcp.prompt(description='Turn a long podcast/interview into several shorts: find the best clips, edit each, verify, report.')
 def podcast_to_shorts(video: str, count: int = 3, format: str = '9:16') -> str:
     return f"""Make {count} shorts ({format}) from this long video: {video}
+(A link works too: analyze downloads it and names the file to use after that. Only clip videos the user owns or may clip.)
 
 1. analyze("{video}") and read BEST CLIPS plus the transcript. Choose {count} non-overlapping 20-60 s clips. Each must be a complete
    thought, open on a strong line (question, number, tension, "you"), and end on a punchline or a resolved idea.

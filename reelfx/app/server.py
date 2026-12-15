@@ -48,7 +48,7 @@ TEMPLATES = [
 ]
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
-STAGES = [('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
+STAGES = [('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
           ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
@@ -98,23 +98,73 @@ def input_file(pid):
     return os.path.join(d, meta['file']), meta
 
 
-def run_job(jid, args, log, out=None, after=None, env=None):
+def stop(j):
+    """End a job with everything it started (ffmpeg, the renderer), not just the first process."""
+    pid = j.get('pid')
+    if not pid:
+        return                                             # not started yet: run_job sees 'cancelled' and stops it
+    try:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
+        else:
+            os.killpg(pid, 15)                             # the job leads its own process group
+    except OSError:
+        pass
+
+
+def sweep(work, since):
+    """After a cancelled job: remove what it was writing. A half-written video or sound would look finished to the next build."""
+    for d, _, files in os.walk(work):
+        for f in files:
+            p = os.path.join(d, f)
+            try:
+                if os.path.getmtime(p) >= since:
+                    os.remove(p)
+            except OSError:
+                pass
+
+
+WORKING = {}                                               # work folder -> its lock: one job at a time writes there
+
+
+def run_job(jid, args, log, out=None, after=None, env=None, work=None, before=None):
     j = JOBS[jid]
+    lock = WORKING.setdefault(work, threading.Lock()) if work else threading.Lock()
+    with lock:                                             # (another tab, or the live preview, may be building in this folder)
+        if j.get('cancelled'):
+            return
+        since = time.time() - 1
+        try:
+            if before:
+                before()
+        except Exception as e:
+            j.update(status='error', error=str(e)); return
+        _run(j, args, log, after, env)
+        if j.get('cancelled') and work:
+            sweep(work, since)
+
+
+def _run(j, args, log, after, env):
     with open(log, 'w') as lf:
-        p = subprocess.Popen(SELF + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})))
+        p = subprocess.Popen(SELF + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})),
+                             start_new_session=os.name != 'nt')
         j['pid'] = p.pid
+        if j.get('cancelled'):
+            stop(j)
         while p.poll() is None:
             time.sleep(0.6)
             update(j, log)
         update(j, log)
     j['code'] = p.returncode
-    if p.returncode == 0:
-        j.update(status='done', progress=100, stage='Done')
-        if after:
-            try:
-                j['result'] = after()
-            except Exception as e:
-                j.update(status='error', error=str(e))
+    if j.get('cancelled'):
+        j.update(status='error', error='Cancelled')
+    elif p.returncode == 0:
+        try:
+            if after:
+                j['result'] = after()                      # before 'done': the page reads the result as soon as it sees that
+            j.update(status='done', progress=100, stage='Done')
+        except Exception as e:
+            j.update(status='error', error=str(e))
     else:
         tail = open(log, errors='ignore').read()[-1500:]
         err = next((l for l in reversed(tail.splitlines()) if 'reelfx:' in l or 'Error' in l), tail.splitlines()[-1] if tail else 'failed')
@@ -129,14 +179,25 @@ def update(j, log):
     for key, label, pct in STAGES:
         if key in txt and pct >= j.get('progress', 0):
             j['progress'], j['stage'] = pct, label
+    if (j.get('stage') or '').startswith('Listening to your voice'):   # a long video: whisper's own percentage
+        heard = re.findall(r'progress =\s*(\d+)%', txt[max(txt.rfind('-np -pp'), 0):])
+        if heard:
+            j['stage'] = f'Listening to your voice · {heard[-1]}%'
+            j['progress'] = max(j['progress'], 15 + int(heard[-1]) * 6 // 100)
+    dl = re.findall(r'fetch: downloading (\d+)% of ([^\n]+)', txt)
+    if dl and 'fetch: done' not in txt:          # a link: the download's own percentage (picture first, then the sound)
+        pct, size = int(dl[-1][0]), dl[-1][1].strip()
+        snd = size.endswith('(sound)')
+        j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
+        j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
     j['tail'] = txt[-600:]
 
 
-def new_job(kind, pid, args, out=None, after=None, env=None):
+def new_job(kind, pid, args, out=None, after=None, env=None, work=None, before=None):
     jid = uuid.uuid4().hex[:12]
     log = os.path.join(project_dir(pid), f'job_{jid}.log')
     JOBS[jid] = dict(id=jid, kind=kind, project=pid, status='running', progress=2, stage='Starting', out=out)
-    threading.Thread(target=run_job, args=(jid, args, log, out, after, env), daemon=True).start()
+    threading.Thread(target=run_job, args=(jid, args, log, out, after, env, work, before), daemon=True).start()
     return jid
 
 
@@ -156,13 +217,17 @@ def common_args(o, inp, work):
     return a
 
 
-def plan_summary(pid):
+def plan_summary(pid, clips=False):
     d = project_dir(pid)
     edl_f, tl_f, ws_f = (os.path.join(d, 'plan', 'build', x) for x in ('edl.json', 'timeline.json', 'words_src.json'))
     edl = json.load(open(edl_f))
     ws = json.load(open(ws_f)) if os.path.exists(ws_f) else []
-    return dict(edl=edl, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
-                timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:4000],
+    best = []
+    if clips and ws and ws[-1]['t1'] > 75:          # a long video (not trimmed): its best 20-60 s clips, for shorts
+        from .. import brain
+        best = brain.best_clips(ws, ws[-1]['t1'])
+    return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
+                timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:60000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
 
 
@@ -297,6 +362,22 @@ class H(BaseHTTPRequestHandler):
                 meta = dict(id=pid, file=name, w=w, h=h, duration=dur, created=time.time())
                 json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                 return self.send_json(dict(meta, url=f'/files/{pid}/{name}'))
+            if p == '/api/fetch':                                   # a link (YouTube, a podcast...) -> a new project, like an upload
+                from .. import fetch
+                url = str(self.body().get('url') or '').strip()
+                if not fetch.is_url(url) or len(url) > 2000:
+                    return self.send_json({'error': 'Paste a link that starts with http:// or https://'}, 400)
+                if not fetch.ytdlp():
+                    return self.send_json({'error': f'Getting videos from links needs yt-dlp. Install it once ({fetch.install_hint()}), then try again.'}, 400)
+                pid = uuid.uuid4().hex[:12]
+                d = project_dir(pid); os.makedirs(d, exist_ok=True)
+
+                def got():
+                    sj = json.load(open(os.path.join(d, 'source.json')))
+                    meta = dict(id=pid, file=sj['file'], w=sj['w'], h=sj['h'], duration=sj['duration'], created=time.time(), source=url, title=sj['title'])
+                    json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
+                    return dict(meta, url=f'/files/{pid}/{sj["file"]}')
+                return self.send_json({'job': new_job('fetch', pid, ['fetch', url, '-o', d], after=got)})
             if p == '/api/merge':                                   # several uploaded clips -> one new project with the joined video
                 o = self.body(); ids = o.get('ids') or []
                 if len(ids) < 2:
@@ -324,7 +405,8 @@ class H(BaseHTTPRequestHandler):
                 os.makedirs(os.path.join(project_dir(pid), 'plan'), exist_ok=True)   # where the transcript starts, for word fixes
                 json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0},
                           open(os.path.join(project_dir(pid), 'plan', 'trim.json'), 'w'))
-                return self.send_json({'job': new_job('analyze', pid, args, after=lambda: plan_summary(pid))})
+                whole = o.get('start') in (None, '') and o.get('end') in (None, '')
+                return self.send_json({'job': new_job('analyze', pid, args, work=os.path.join(project_dir(pid), 'plan'), after=lambda: plan_summary(pid, clips=whole))})
             if p == '/api/word':                                    # fix a word whisper misheard; every template's captions use it
                 o = self.body(); pid = o['id']
                 w = re.sub(r'\s+', ' ', str(o.get('w') or '')).strip()
@@ -358,6 +440,10 @@ class H(BaseHTTPRequestHandler):
                 n = len([f for f in os.listdir(project_dir(pid)) if f.startswith('edit_') and f.endswith('.mp4')]) + 1
                 out = os.path.join(project_dir(pid), f'preview_{t["id"]}_{int(time.time())}.mp4' if o.get('preview') else f'edit_{n:02d}_{t["id"]}.mp4')
                 work = os.path.join(project_dir(pid), 'work_' + t['id'])
+                if o.get('clip') not in (None, '') and not o.get('preview') and not o.get('live'):   # one of the best clips, as its own short
+                    k = int(o['clip'])
+                    out = os.path.join(project_dir(pid), f'short{k}_{t["id"]}.mp4')
+                    work = os.path.join(project_dir(pid), f'work_{t["id"]}_short{k}')
                 live = bool(o.get('live'))                     # live preview: build the edit page only; the app plays it
                 args = t['cmd'] + common_args(o, inp, work) + (['--no-render'] if live else ['-o', out] + (['--draft'] if o.get('preview') else []))
                 if o.get('preview') and not live:
@@ -379,17 +465,20 @@ class H(BaseHTTPRequestHandler):
                     args += ['--card', o['card']]
                 if o.get('palette') and 'palette' in t['opts']:
                     args += ['--palette', o['palette']]
+                from .. import project
+                what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')]
+                own = dict(work=work, before=lambda: project.made_from(work, what))
                 if o.get('words') or o.get('card') or o.get('hook') or os.path.exists(inp + '.fixes.json'):
                     args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
                 if live:
                     wrel = os.path.relpath(work, project_dir(pid)).replace(os.sep, '/')
-                    return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'},
+                    return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'}, **own,
                                                           after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?live=1&v={int(time.time() * 1000)}', live=True))})
                 def after(work=work):
                     snaps = sorted(f for f in os.listdir(os.path.join(work, 'snapshots')) if f.endswith('.png')) if os.path.isdir(os.path.join(work, 'snapshots')) else []
                     return dict(video=f'/files/{pid}/{rel}', preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])
-                return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after,
+                return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after, **own,
                                                       env={'REELFX_RENDER_FPS': '15'} if o.get('preview') else None)})
             if p in ('/api/ai', '/api/claude'):                     # the AI editor: your prompt -> template, words, settings, effects
                 from .. import ai_editor, brain
@@ -418,11 +507,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(ai_editor.status())
             if p.startswith('/api/job/') and p.endswith('/cancel'):
                 j = JOBS.get(p.split('/')[3])
-                if j and j.get('pid') and j['status'] == 'running':
-                    try:
-                        os.kill(j['pid'], 15)
-                    except Exception:
-                        pass
+                if j and j['status'] == 'running':
+                    j['cancelled'] = True
+                    stop(j)
                     j.update(status='error', error='Cancelled')
                 return self.send_json(j or {})
             return self.send_json({'error': 'not found'}, 404)
@@ -441,3 +528,7 @@ def main(port=8765, open_browser=True):
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        for j in JOBS.values():                            # jobs run in their own process groups: end them with the app
+            if j['status'] == 'running':
+                stop(j)

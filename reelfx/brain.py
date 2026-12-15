@@ -79,13 +79,23 @@ def smart_cut(words):
     return [w for k, w in enumerate(words) if k not in drop], sorted(cuts, key=lambda c: c['t0'])
 
 
-def sentences(words):
+def sentences(words, most=None):
+    """Runs of words ending on punctuation or a pause. most: split longer ones (s) at their widest pause (talk with no full stops)."""
     out, cur = [], []
     for k, w in enumerate(words):
         cur.append(w)
         nxt = words[k + 1] if k + 1 < len(words) else None
         if w['w'].rstrip()[-1:] in '.?!' or not nxt or nxt['t0'] - w['t1'] > 0.7:
             out.append(cur); cur = []
+    if most:
+        todo, out = out[::-1], []
+        while todo:
+            s = todo.pop()
+            if s[-1]['t1'] - s[0]['t0'] <= most or len(s) < 4:
+                out.append(s); continue
+            mid = (s[0]['t0'] + s[-1]['t1']) / 2            # the widest pause, the more central one when they are alike
+            k = max(range(1, len(s)), key=lambda q: s[q]['t0'] - s[q - 1]['t1'] - abs(s[q]['t0'] - mid) / most * 0.1)
+            todo += [s[k:], s[:k]]
     return out
 
 
@@ -206,7 +216,7 @@ def analyze(words, dur, shots=None):
 
 def best_clips(words, dur, n=3, lo=20, hi=60):
     """Best self-contained windows on a long video: sentence aligned, scored by hook strength, energy and moments."""
-    S = sentences(words)
+    S = sentences(words, most=20)
     if not S:
         return []
     med = sorted(w.get('db', -30) for w in words)[len(words) // 2]

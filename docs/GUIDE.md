@@ -82,6 +82,25 @@ Drop several clips at once (or pick them together) and the app lists them: put t
 
 From a terminal: `reelfx merge a.mp4 b.mp4 c.mp4 -o joined.mp4 [--crossfade 0.4] [--format 9:16]`. In Claude or any MCP agent: *"join these three clips and edit them with Float"* (the `merge` tool).
 
+### Paste a link, get shorts
+
+**Only use your own videos or videos you have permission to clip.**
+
+Paste a YouTube link (or a podcast, talk or interview: any link [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports) under the drop box and press **Get shorts**. reelfx downloads the best MP4 up to 1080p into the project, like a dropped file, and listens to it. A video longer than 75 seconds gets its **Best clips** under the player: the 3 best 20 to 60 second windows, each a complete thought that opens on a strong line, with its times and first words. Tick the ones you want, pick a template and press **Export shorts**: each clip renders as its own short (9:16; a 16:9 source is reframed to follow the speaker), ready to watch and download. **Edit this clip** trims to one clip instead, so you can change words and effects before exporting it. The clips are picked by reelfx itself, so this works in Manual mode with no AI; in AI mode the AI sees the same clips.
+
+Downloading needs yt-dlp, once: `brew install yt-dlp` on a Mac, `winget install yt-dlp.yt-dlp` on Windows (or `pip install yt-dlp` on either). `reelfx doctor` says if it's there.
+
+From a terminal, every command takes a link wherever it takes a file (downloaded once into `~/.reelfx/downloads`, reused after that):
+
+```bash
+reelfx shorts https://youtu.be/… --template float      # the 3 best clips, each rendered as a short in this folder
+reelfx shorts https://youtu.be/… --list                # only list the clips and their times
+reelfx creator https://youtu.be/… --start 62 --end 104 # one part, any template
+reelfx fetch https://youtu.be/…                        # just download it; prints the file
+```
+
+In Claude or any MCP agent: *"make 3 shorts from https://youtu.be/…"*. `analyze` accepts a link and names the downloaded file to use after that.
+
 ## Templates
 
 **Skills** are finished looks: code for the pieces plus a style guide (`skills/reelfx-<name>/SKILL.md`) that tells Claude where and when to use them. Over MCP, Claude reads it with `skill("papercut")`.
@@ -161,7 +180,7 @@ irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex
 
 It clones reelfx to `~\reelfx`, installs Git, Python, Node and FFmpeg with winget if they're missing, downloads whisper.cpp's Windows build into `~\.reelfx\whisper`, makes the Python venv, puts `reelfx` on your PATH (`~\.reelfx\bin`), links the agent skills and downloads a Whisper model. Open a new terminal afterwards so the PATH change applies. `reelfx`, the app and the MCP server work the same as on a Mac.
 
-Requirements: Python 3.10+, Node 18+ (for `npx`), ffmpeg, whisper.cpp with a model, and optionally mflux for world swap.
+Requirements: Python 3.10+, Node 18+ (for `npx`), ffmpeg, whisper.cpp with a model, optionally yt-dlp to edit from a link (`brew install yt-dlp`, `winget install yt-dlp.yt-dlp` or `pip install yt-dlp`), and optionally mflux for world swap.
 
 ```bash
 brew install ffmpeg whisper-cpp node
@@ -190,6 +209,7 @@ Environment (all optional):
 | `REELFX_SFX` | effect sound volume, 0 to 1 (default `0.4`, sits under the voice; `0` mutes SFX) |
 | `REELFX_STYLES` | folder for your own styles (default `~/.config/reelfx/styles`) |
 | `REELFX_HYPERFRAMES` | HyperFrames CLI version for npx (default `hyperframes@0.9.46`) |
+| `REELFX_YTDLP` | path to `yt-dlp`, if it isn't on your PATH (to edit from a link) |
 
 ## Edit with Claude or any AI agent (optional)
 
@@ -322,6 +342,7 @@ reelfx clean podcast.mp4 --start 62 --end 118          # clip a section of a lon
 reelfx worldswap IN.mp4 --prompt "inside a colossal gold vault" --at 4.2
 reelfx worldswap IN.mp4 --bg my-photo.jpg              # use your own background instead of FLUX
 reelfx prep IN.mp4                                     # transcript + cut + cutout only
+reelfx shorts https://youtu.be/… --template studio     # a link or long video -> the 3 best clips as shorts
 ```
 
 ```bash

@@ -4,7 +4,11 @@
   reelfx worldswap IN.mp4 -o out.mp4 --prompt "a neon city rooftop at night" [--at 4.2]
   reelfx prep      IN.mp4 [--format ...]        # transcribe + cut + cutout only (cached)
   reelfx edit      IN.mp4 --style cinematic     # a saved editing style (reelfx styles to list)
+  reelfx shorts    URL --template float         # a link or long video -> its best clips, each edited as a short
+  reelfx fetch     URL                          # download a link (yt-dlp); every command also takes a link as IN
   reelfx doctor    [--fix]                      # check dependencies (--fix downloads a Whisper model)
+
+Only use your own videos or videos you have permission to clip.
 """
 import argparse, os, sys
 from .util import log
@@ -43,6 +47,47 @@ def smart_cues(r, a, work):
         grade.apply(work, look)
 
 
+def shorts(a, src_url=None):
+    """Transcribe once, pick the best clips (brain.best_clips), then edit each with the template as its own short."""
+    import json, subprocess
+    from . import brain, prep, project
+    from .app.server import BY_ID
+    from .util import SELF, probe
+    if a.template not in BY_ID:
+        sys.exit(f'reelfx shorts: unknown template {a.template!r}. Pick one of: {", ".join(BY_ID)}')
+    src = os.path.abspath(a.input)
+    base = os.path.splitext(src)[0]
+    dur = probe(src)['dur']
+    prep.prepare(src, f'{base}.reelfx/plan', '9:16', cut_person=False, light=True)     # the transcript (cached)
+    ws = json.load(open(f'{base}.reelfx/plan/build/words_src.json'))
+    if not ws:
+        sys.exit('reelfx shorts: no speech found in the video')
+    clips = brain.best_clips(ws, ws[-1]['t1'], n=a.count) if dur > 75 else []
+    if not clips and dur > 75:
+        sys.exit('reelfx shorts: no good clip found in this video. Choose one yourself: reelfx float VIDEO --start 62 --end 104')
+    if not clips:                                # short already: the whole video is the short
+        clips = [dict(start=0.0, end=round(dur, 2), opens_with=' '.join(w['w'].strip() for w in ws[:14]))]
+    print('BEST CLIPS')
+    for k, c in enumerate(clips, 1):
+        print(f'  {k}. {c["start"]:7.1f}-{c["end"]:.1f} s ({c["end"] - c["start"]:.0f} s)  "{c["opens_with"]}"')
+    if a.list:
+        return
+    t = BY_ID[a.template]
+    outdir = os.path.abspath(a.output_dir or ('.' if src_url else os.path.dirname(src)))
+    os.makedirs(outdir, exist_ok=True)
+    done = []
+    for k, c in enumerate(clips, 1):
+        out = os.path.join(outdir, f'{os.path.basename(base)}.short{k}.{a.template}.mp4')
+        log(f'short {k}/{len(clips)}: {c["start"]:.1f}-{c["end"]:.1f} s with {t["name"]}')
+        cmd = SELF + t['cmd'] + [src, '--start', str(c['start']), '--end', str(c['end']), '--format', a.format,
+                                 '--work', f'{base}.reelfx/short{k}_{a.template}', '-o', out] + (['--draft'] if a.draft else [])
+        project.made_from(f'{base}.reelfx/short{k}_{a.template}', [src, os.path.getmtime(src), c['start'], c['end'], a.format])
+        if subprocess.run(cmd).returncode != 0:
+            sys.exit(f'reelfx shorts: short {k} failed (see above)')
+        done.append(out)
+    print('\n'.join(done))
+
+
 def main(argv=None):
     if os.name == 'nt' and not sys.flags.utf8_mode:      # Windows: files and the console default to a legacy code page
         import subprocess as _sp
@@ -52,7 +97,7 @@ def main(argv=None):
     sub = ap.add_subparsers(dest='cmd', required=True)
 
     def common(p):
-        p.add_argument('input')
+        p.add_argument('input', help='video file, or an http(s) link (downloaded with yt-dlp)')
         p.add_argument('-o', '--output', help='output MP4 (default: <input>.<look>.mp4 next to the input)')
         p.add_argument('--format', default='9:16', choices=['9:16', '16:9', '4:5', 'source'],
                        help='9:16 (default; a 16:9 source is reframed around the speaker), 16:9, or keep the source shape')
@@ -195,10 +240,31 @@ def main(argv=None):
     ap_ = sub.add_parser('app', help='open the reelfx editor in your browser (drop a video, pick a template, export)')
     ap_.add_argument('--port', type=int, default=8765); ap_.add_argument('--no-browser', action='store_true')
 
+    fe = sub.add_parser('fetch', help='download a link (YouTube, a podcast, a talk: anything yt-dlp supports) as an MP4 up to 1080p; prints its path')
+    fe.add_argument('url'); fe.add_argument('-o', '--output-dir', help='folder to download into (default: ~/.reelfx/downloads/<link>/, reused next time)')
+    sh = sub.add_parser('shorts', help='a link or long video -> its best clips (hook, complete thought), each edited with a template as its own short')
+    sh.add_argument('input', help='video file or http(s) link')
+    sh.add_argument('--template', default='float', help='template for every short (default float, the fast one); see the app or MCP templates()')
+    sh.add_argument('--count', type=int, default=3, help='how many shorts (default 3)')
+    sh.add_argument('--format', default='9:16', choices=['9:16', '16:9', '4:5'], help='9:16 (default; a 16:9 source follows the speaker)')
+    sh.add_argument('--draft', action='store_true', help='fast draft-quality renders')
+    sh.add_argument('--list', action='store_true', help='only list the best clips, render nothing')
+    sh.add_argument('-o', '--output-dir', help='where the shorts go (default: next to the video; for a link, this folder)')
+
     d = sub.add_parser('doctor', help='check ffmpeg, node, whisper, model, HyperFrames')
     d.add_argument('--fix', action='store_true', help='download a Whisper model if none is found')
 
     a = ap.parse_args(argv)
+    from . import fetch
+    if a.cmd == 'fetch':
+        print(fetch.download(a.url, os.path.abspath(a.output_dir)) if a.output_dir else fetch.cached(a.url)); return
+    src_url = getattr(a, 'input', None) if fetch.is_url(getattr(a, 'input', None)) else None
+    if src_url:                                  # a link instead of a file: download it once, then edit the file
+        a.input = fetch.cached(src_url)
+    if getattr(a, 'inputs', None):
+        a.inputs = [fetch.resolve(x) for x in a.inputs]
+    if a.cmd == 'shorts':
+        return shorts(a, src_url)
     if a.cmd in ('library', 'assets'):
         from . import library
         if a.cmd == 'library' and a.action == 'add' and not a.path:
@@ -257,18 +323,20 @@ def main(argv=None):
     look = a.cmd if a.cmd != 'fx' else a.effect
     base = os.path.splitext(os.path.abspath(a.input))[0]
     work = os.path.abspath(a.work or f'{base}.reelfx/{look}')
-    out = os.path.abspath(a.output or f'{base}.{look}.mp4')
+    out = os.path.abspath(a.output or (f'{os.path.basename(base)}.{look}.mp4' if src_url else f'{base}.{look}.mp4'))   # a link: here
     if look == 'worldswap' and not (a.prompt or a.bg):
         sys.exit('reelfx worldswap: give --prompt "..." or --bg image.png')
 
     from . import prep, project
     if look == 'plan':
         a.smart = True
+        from .util import probe
+        span = (a.end or probe(a.input)['dur']) - (a.start or 0)
         r = prep.prepare(a.input, work, a.format if a.format != 'source' else '9:16', cut=not a.no_cut, cut_person=False,
-                         start=a.start, end=a.end, smart=True)
+                         start=a.start, end=a.end, smart=True, light=span > 75)      # long (shorts get trimmed): transcript only, no face scan
         edl = make_edl(r)
         from . import brain
-        clips = brain.best_clips(r['src_words'], r['dur']) if r['src_words'] and r['src_words'][-1]['t1'] > 90 else None
+        clips = brain.best_clips(r['src_words'], r['dur']) if r['src_words'] and r['src_words'][-1]['t1'] > 75 else None
         print(brain.report(edl, r['cuts'], clips))
         print(f'\nplan -> {work}/build/edl.json  (edit it, then: reelfx edit IN.mp4 --style {edl["look"]["name"]} --smart)')
         return
