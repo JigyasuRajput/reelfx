@@ -233,10 +233,10 @@ def bed(b, A, M, total, words, music):
         w.writeframes((np.clip(y, -1, 1) * 32767).astype('<i2').tobytes()); w.close()
     if music:                                              # a finished song: one loudness for every track, measured on the drop
         x = np.clip(x * 0.3 / (np.sqrt((x[int(M * sr):] ** 2).mean()) + 1e-4), -1, 1)
-        quiet, talking, drop = 0.5, 0.28, 0.95
+        quiet, talking, drop = 0.28, 0.12, 0.95           # low while they talk, full on the ending
     else:
         x = np.tanh(1.6 * x / (np.abs(x).max() + 1e-6)) * 0.9
-        quiet, talking, drop = 0.34, 0.16, 0.85
+        quiet, talking, drop = 0.22, 0.1, 0.85
     save(x, tmp)
     muf = pcm(tmp, filt='lowpass=f=260')[:n]
     muf = np.pad(muf, ((0, n - len(muf)), (0, 0)))
@@ -244,7 +244,7 @@ def bed(b, A, M, total, words, music):
     hush = np.clip((t - (M - 1.3)) / 0.25, 0, 1) * (t < M)                  # the held breath before the drop
     talk = np.zeros(n)
     for w in words:
-        talk[int(max(w['t0'] - 0.08, 0) * sr):int((w['t1'] + 0.12) * sr)] = 1
+        talk[int(max(w['t0'] - 0.15, 0) * sr):int((w['t1'] + 0.4) * sr)] = 1     # (stays low through short pauses, no pumping)
     k = int(0.08 * sr); c = np.cumsum(np.pad(talk, (k, k), mode='edge')); talk = (c[2 * k:] - c[:-2 * k]) / (2 * k)
     g = np.where(t < M, quiet - (quiet - talking) * talk[:n], drop)
     y = x * (g * (1 - hush))[:, None] + muf * (g * hush * 0.8)[:, None]
