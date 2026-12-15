@@ -3,7 +3,7 @@
   reelfx music                  list your tracks (* = used when you don't pick one)
   reelfx music add track.mp3    add a track and make it the default
   reelfx music use NAME         pick the default: a track, beat (the plain built-in beat) or none"""
-import os, re, shutil
+import filecmp, os, re, shutil, uuid
 
 
 DIR = os.path.expanduser('~/.reelfx/music')
@@ -26,7 +26,10 @@ def use(name):
     if name not in ('beat', 'none') and name not in tracks():
         raise ValueError(f'no such track: {name} (you have: {", ".join(tracks()) or "none yet"})')
     os.makedirs(DIR, exist_ok=True)
-    open(os.path.join(DIR, 'default.txt'), 'w', encoding='utf-8').write(name)
+    part = os.path.join(DIR, f'default.{os.getpid()}.part')
+    with open(part, 'w', encoding='utf-8') as f:
+        f.write(name)
+    os.replace(part, os.path.join(DIR, 'default.txt'))
     return name
 
 
@@ -45,14 +48,34 @@ def check(path):
         raise ValueError('that file has no sound ffmpeg can read')
 
 
+def keep(part, name):
+    """Put a checked copy (a .part file in DIR) among the tracks and make it the default. A stored track is never replaced: the same
+    file again is the same track, another one with the same name gets a number."""
+    check(part)
+    stem, ext = os.path.splitext(name)
+    for n in range(1, 1000):
+        to = os.path.join(DIR, name if n == 1 else f'{stem}-{n}{ext}')
+        if os.path.exists(to):
+            if filecmp.cmp(part, to, shallow=False):
+                break
+            continue
+        os.replace(part, to)
+        break
+    return use(os.path.basename(to))
+
+
 def add(path):
     path = os.path.abspath(os.path.expanduser(path))
     if not os.path.isfile(path):
         raise ValueError(f'no such file: {path}')
-    name = safe_name(path); check(path)
     os.makedirs(DIR, exist_ok=True)
-    shutil.copy(path, os.path.join(DIR, name))
-    return use(name)
+    part = os.path.join(DIR, f'{uuid.uuid4().hex}.part')
+    try:
+        shutil.copy(path, part)
+        return keep(part, safe_name(path))
+    finally:
+        if os.path.exists(part):
+            os.remove(part)
 
 
 def resolve(x):

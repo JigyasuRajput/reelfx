@@ -218,9 +218,36 @@ def common_args(o, inp, work):
     return a
 
 
-def best_clips(pid, ws, n=None):
+def best_clips(pid, n=None, fresh=False):
+    """The whole video's best clips, or [] before a whole-video analysis. The plan folder may hold a trimmed part by now, so what the
+    picker needs (the words and the loud moments, in the video's own seconds) is kept apart when the whole video is analyzed (fresh)."""
     from .. import clips
-    return clips.find(ws, input_file(pid)[0], os.path.join(project_dir(pid), 'plan', 'build', 'src.wav'), n=n)
+    d = project_dir(pid); f = os.path.join(d, 'whole.json'); b = os.path.join(d, 'plan', 'build')
+    if fresh:
+        ws = json.load(open(os.path.join(b, 'words_src.json')))
+        with open(f + '.part', 'w') as fh:
+            json.dump(dict(words=ws, loud=clips.reactions(clips.loudness(os.path.join(b, 'src.wav')))), fh)
+        os.replace(f + '.part', f)
+    try:
+        w = json.load(open(f))
+    except (OSError, ValueError):
+        return []
+    return clips.find(w['words'], input_file(pid)[0], n=n, loud=w['loud']) if w['words'] and w['words'][-1]['t1'] > 75 else []
+
+
+def trim_start(pid):
+    """Where the analyzed part starts (s), or None when the whole video was analyzed."""
+    try:
+        t = json.load(open(os.path.join(project_dir(pid), 'plan', 'trim.json')))
+    except (OSError, ValueError):
+        return None
+    return None if t.get('whole', not t.get('start')) else float(t.get('start') or 0)
+
+
+def clip_finder(ws):
+    """Clips of an analyzed part, in that part's own seconds (the replay graph is the whole video's, so it is left out)."""
+    from .. import clips
+    return clips.find(ws)
 
 
 def plan_summary(pid, clips=False):
@@ -228,9 +255,7 @@ def plan_summary(pid, clips=False):
     edl_f, tl_f, ws_f = (os.path.join(d, 'plan', 'build', x) for x in ('edl.json', 'timeline.json', 'words_src.json'))
     edl = json.load(open(edl_f))
     ws = json.load(open(ws_f)) if os.path.exists(ws_f) else []
-    best = []
-    if clips and ws and ws[-1]['t1'] > 75:          # a long video (not trimmed): its best clips, for shorts
-        best = best_clips(pid, ws)
+    best = best_clips(pid, fresh=True) if clips else []    # the whole video was analyzed: its best clips, for shorts
     return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
                 timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:60000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
@@ -344,9 +369,17 @@ class H(BaseHTTPRequestHandler):
         except ValueError as e:
             return self.send_json({'error': str(e)}, 400)
 
+    def ours(self):
+        """Only reelfx's own page (or a script on this computer) may change things, not some other site open in the browser."""
+        host = self.headers.get('Host') or ''
+        origin = self.headers.get('Origin')
+        return host.rsplit(':', 1)[0] in ('127.0.0.1', 'localhost', '[::1]') and (not origin or urlparse(origin).netloc == host)
+
     def do_POST(self):
         u = urlparse(self.path)
         p = u.path
+        if not self.ours():
+            return self.send_json({'error': 'Only the reelfx page can do that.'}, 403)
         try:
             if p == '/api/upload':                                  # raw body = the video file
                 name = re.sub(r'[^\w.\-]+', '_', parse_qs(u.query).get('name', ['clip.mp4'])[0])[-80:] or 'clip.mp4'
@@ -388,22 +421,23 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json({'job': new_job('fetch', pid, ['fetch', url, '-o', d], after=got)})
             if p == '/api/clips':                                   # the same video's best clips again, another number of them
                 o = self.body(); pid = o['id']
-                ws = json.load(open(os.path.join(project_dir(pid), 'plan', 'build', 'words_src.json')))
-                return self.send_json(dict(clips=best_clips(pid, ws, n=max(1, min(int(o.get('n') or 0) or 5, 30)) if o.get('n') else None)))
+                return self.send_json(dict(clips=best_clips(pid, n=max(1, min(int(o['n']), 30)) if o.get('n') else None)))
             if p == '/api/music':                                   # raw body = a music file; it becomes the default track
                 from .. import music
                 name = music.safe_name(parse_qs(u.query).get('name', [''])[0])
                 left = int(self.headers.get('Content-Length') or 0)
                 os.makedirs(music.DIR, exist_ok=True)
-                part = os.path.join(music.DIR, f'.{uuid.uuid4().hex[:8]}{os.path.splitext(name)[1]}')
-                with open(part, 'wb') as f:
-                    while left > 0 and (chunk := self.rfile.read(min(1 << 20, left))):
-                        f.write(chunk); left -= len(chunk)
+                part = os.path.join(music.DIR, f'{uuid.uuid4().hex}.part')           # not a track until it is whole and checked
                 try:
-                    music.check(part)
-                except ValueError:
-                    os.remove(part); raise
-                os.replace(part, os.path.join(music.DIR, name)); music.use(name)
+                    with open(part, 'wb') as f:
+                        while left > 0 and (chunk := self.rfile.read(min(1 << 20, left))):
+                            f.write(chunk); left -= len(chunk)
+                    if left > 0:
+                        raise ValueError('the upload was cut off; try again')
+                    music.keep(part, name)
+                finally:
+                    if os.path.exists(part):
+                        os.remove(part)
                 return self.send_json(dict(tracks=music.tracks(), default=music.default()))
             if p == '/api/music/use':
                 from .. import music
@@ -434,7 +468,8 @@ class H(BaseHTTPRequestHandler):
                     if o.get(k) not in (None, ''):
                         args += [f'--{k}', str(float(o[k]))]
                 os.makedirs(os.path.join(project_dir(pid), 'plan'), exist_ok=True)   # where the transcript starts, for word fixes
-                json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0},
+                json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0,
+                           'whole': o.get('start') in (None, '') and o.get('end') in (None, '')},
                           open(os.path.join(project_dir(pid), 'plan', 'trim.json'), 'w'))
                 whole = o.get('start') in (None, '') and o.get('end') in (None, '')
                 return self.send_json({'job': new_job('analyze', pid, args, work=os.path.join(project_dir(pid), 'plan'), after=lambda: plan_summary(pid, clips=whole))})
@@ -472,9 +507,10 @@ class H(BaseHTTPRequestHandler):
                 out = os.path.join(project_dir(pid), f'preview_{t["id"]}_{int(time.time())}.mp4' if o.get('preview') else f'edit_{n:02d}_{t["id"]}.mp4')
                 work = os.path.join(project_dir(pid), 'work_' + t['id'])
                 if o.get('clip') not in (None, '') and not o.get('preview') and not o.get('live'):   # one of the best clips, as its own short
-                    k = int(o['clip'])
-                    out = os.path.join(project_dir(pid), f'short{k}_{t["id"]}.mp4')
-                    work = os.path.join(project_dir(pid), f'work_{t["id"]}_short{k}')
+                    at = lambda s: f'{int(s) // 60}m{int(s) % 60:02d}s'          # named by its place in the video: its number can change
+                    part = f'{at(float(o["start"]))}-{at(float(o["end"]))}'
+                    out = os.path.join(project_dir(pid), f'short_{part}_{t["id"]}.mp4')
+                    work = os.path.join(project_dir(pid), f'work_{t["id"]}_short_{part}')
                 live = bool(o.get('live'))                     # live preview: build the edit page only; the app plays it
                 args = t['cmd'] + common_args(o, inp, work) + (['--no-render'] if live else ['-o', out] + (['--draft'] if o.get('preview') else []))
                 if o.get('preview') and not live:
@@ -526,7 +562,7 @@ class H(BaseHTTPRequestHandler):
                 edl = json.load(open(edl_f))
                 ws = json.load(open(os.path.join(d, 'plan', 'build', 'words_src.json')))
                 dur = ws[-1]['t1'] if ws else 0
-                clips = best_clips(pid, ws) if dur > 75 else None
+                clips = (best_clips(pid) if trim_start(pid) is None else clip_finder(ws)) if dur > 75 else None
                 try:
                     s = ai_editor.suggest([dict(id=t['id'], name=t['name'], description=t['desc']) for t in TEMPLATES], ws, edl, dur, clips,
                                           prompt=o.get('prompt'), current=o.get('current'), history=o.get('history'))

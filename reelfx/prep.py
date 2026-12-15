@@ -59,20 +59,43 @@ def whole_file(src):
     return os.path.join(os.path.expanduser('~/.reelfx/cache/transcripts'), f'whole_{h}.json')
 
 
+def remember_whole(orig, words):
+    """Keep the whole video's transcript for shorts cut from it. Written aside and swapped in, so nobody reads half a file; the same
+    words again change nothing."""
+    f = whole_file(orig)
+    try:
+        if json.load(open(f)) == words:
+            return
+    except (OSError, ValueError):
+        pass
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    part = f'{f}.{os.getpid()}.part'
+    with open(part, 'w') as fh:
+        json.dump(words, fh)
+    os.replace(part, f)
+
+
 def cut_transcript(orig, start, end, b, trimmed):
     """The words of one part of an already transcribed video -> build/words_src.json. False when there is no transcript yet."""
-    f = whole_file(orig)
-    if not os.path.exists(f):
+    f, kf = whole_file(orig), f'{b}/words_from.key'
+    try:
+        whole = json.load(open(f))
+        key = json.dumps([f, os.path.getmtime(f), start, end])
+    except (OSError, ValueError):                          # none yet, or unreadable: transcribe this part as usual
         return False
+    if os.path.exists(kf) and open(kf).read() == key and os.path.exists(f'{b}/words_src.json'):
+        return True                                        # already these words (and any you corrected since)
     a = float(start or 0); z = float(end) if end is not None else 1e9
-    ws = [dict(w, t0=round(max(w['t0'] - a, 0), 3), t1=round(min(w['t1'], z) - a, 3)) for w in json.load(open(f))
+    ws = [dict(w, t0=round(max(w['t0'] - a, 0), 3), t1=round(min(w['t1'], z) - a, 3)) for w in whole
           if (w['t0'] + w['t1']) / 2 > a and (w['t0'] + w['t1']) / 2 < z]
     if not ws:
         return False
     wav = f'{b}/src.wav'
     run(['ffmpeg', '-v', 'error', '-y', '-i', trimmed, '-vn', '-ac', '1', '-ar', '16000', wav])
     open(f'{wav}.key', 'w').write(trimmed)
-    json.dump(ws, open(f'{b}/words_src.json', 'w'), indent=0)
+    with open(f'{b}/words_src.json', 'w') as fh:
+        json.dump(ws, fh, indent=0)
+    open(kf, 'w').write(key)
     log('transcript: this part of the whole video')
     return True
 
@@ -184,8 +207,9 @@ def shot_cuts(src, thresh=0.1):
             groups.append([h])
     out = []
     for g in groups:
-        t, v = max(g, key=lambda h: h[1])
-        rest = sorted(x for _, x in g if x != v)
+        top = max(range(len(g)), key=lambda q: g[q][1])
+        t, v = g[top]
+        rest = sorted(x for q, (_, x) in enumerate(g) if q != top)
         if len(g) >= 3 and v < 2.2 * rest[len(rest) // 2]:
             continue                                 # a pan (a real cut inside one still stands well above it)
         if not out or t - out[-1] > 0.4:             # ignore flashes: shots shorter than 0.4 s
@@ -526,7 +550,7 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
             run(['ffmpeg', '-v', 'error', '-y', *a, '-i', src, '-c:v', 'libx264', '-crf', '12', '-preset', 'fast',
                  '-c:a', 'aac', '-b:a', '256k', trimmed])
             open(key, 'w').write(sig)
-            cut_transcript(orig, start, end, b, trimmed)
+        cut_transcript(orig, start, end, b, trimmed)        # (also when this part was cut before the whole video was transcribed)
         src = trimmed
     info = probe(src)
     if fmt == 'source':
@@ -534,8 +558,7 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
     W, H = FORMATS[fmt]
     words = transcribe(src, b) if info['audio'] else []
     if src == orig and words:                           # remember the whole video's transcript for shorts cut from it
-        os.makedirs(os.path.dirname(whole_file(orig)), exist_ok=True)
-        json.dump(words, open(whole_file(orig), 'w'))
+        remember_whole(orig, words)
     if apply_fixes(words, orig, float(start or 0)):     # words you corrected in the app
         json.dump(words, open(f'{b}/words_src.json', 'w'), indent=0)
     cuts = []

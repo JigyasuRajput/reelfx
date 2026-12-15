@@ -945,7 +945,12 @@ function allWords() {
 function clipWords(c) { if (c === S.cur) return S.words; const said = saidIn(c); return allWords().filter(w => said.has(norm(w))); }
 function clipSegs(c) { return S.segs.filter(g => g.t1 > c.start && g.t0 < c.end).map(({label, ...g}) => ({...g, t0:Math.max(g.t0, c.start), t1:Math.min(g.t1, c.end)})); }
 async function moreClips() {
-  try { const r = await api('/api/clips', { id:S.project.id, n:+$('bestN').value || null }); setBest(r.clips); } catch (e) { setStage('⚠ ' + e.message, 0); }
+  try {
+    const id = S.project.id, r = await api('/api/clips', { id, n:+$('bestN').value || null });
+    if (S.batch || id !== S.project.id) return;            // an export started meanwhile: it keeps its list
+    const was = S.best; setBest(r.clips);                  // shorts already made keep their links
+    S.best.forEach(c => { const o = was.find(x => x.start === c.start && x.end === c.end); if (o) Object.assign(c, { on:o.on, status:o.status, video:o.video, err:o.err }); }); renderBest();
+  } catch (e) { setStage('⚠ ' + e.message, 0); }
 }
 function setBest(list) { S.best = (list || []).map((c, k) => ({...c, on:k < 5})); renderBest(); }      // a long list: the first five are ticked, tick more if you want
 const tplName = (id) => (S.templates.find(t => t.id === id) || { name:id }).name;
@@ -954,8 +959,9 @@ function renderBest() {
   if (on !== was) setTimeout(() => { fitFrame(); if ($('hfp').style.display === 'block') fitPlayer(); }, 30);   // the player shares the height
   if (!on) return;
   const n = S.best.filter(c => c.on).length, cur = [+$('start').value, +$('end').value];
+  $('bestN').disabled = !!S.batch;
   $('bestSub').textContent = `${S.best.length} found, ${n} ticked`;
-  $('bestBtn').textContent = n ? `Export ${n} short${n > 1 ? 's' : ''}` : 'Export shorts'; $('bestBtn').disabled = !n || !!S.job;
+  $('bestBtn').textContent = n ? `Export ${n} short${n > 1 ? 's' : ''}` : 'Export shorts'; $('bestBtn').disabled = !n || !!S.job || !!S.batch;
   $('bestCards').innerHTML = S.best.map((c, k) => {
     const st = c.status === 'done' ? `<button class="btn sm" onclick="watchShort(${k})">▶ Watch</button><a class="btn sm" href="${c.video}" download>Download</a>`
       : c.status ? `<span class="st ${c.status === 'error' ? 'err' : ''}">${esc(c.status === 'error' ? '⚠ ' + (c.err || 'failed') : c.status)}</span>` : '';
@@ -970,28 +976,30 @@ function useClip(k) {
 }
 function watchShort(k) { const v = S.best[k].video; $('outVid').src = v + '?t=' + Date.now(); $('dl').href = v; $('vtOut').style.display = ''; showVid('out'); }
 async function exportShorts() {
-  const ks = S.best.map((c, k) => k).filter(k => S.best[k].on); if (!ks.length || S.job) return;
+  const ks = S.best.map((c, k) => k).filter(k => S.best[k].on); if (!ks.length || S.job || S.batch) return;
   const auto = $('bestTpl').value === 'auto';
   if (!auto && (!S.tpl || S.tpl.id !== $('bestTpl').value)) selectTpl($('bestTpl').value);
   if (!S.tpl) { S.autoTpl = true; selectTpl('float'); S.autoTpl = false; }
   if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
-  ks.forEach(k => Object.assign(S.best[k], { status:'Waiting…', video:null })); renderBest();
-  let ok = 0; S.stopAll = false;
-  for (const [i, k] of ks.entries()) {
-    const c = S.best[k]; c.status = 'Rendering…'; renderBest();
+  const todo = ks.map(k => S.best[k]);                     // these clips, whatever happens to the list meanwhile
+  S.batch = true; S.stopAll = false; let ok = 0;
+  todo.forEach(c => Object.assign(c, { status:'Waiting…', video:null })); renderBest();
+  for (const [i, c] of todo.entries()) {
+    c.status = 'Rendering…'; renderBest();
     try {
-      const { job } = await api('/api/render', { ...exportBody(), start:c.start, end:c.end, clip:k + 1, words:clipWords(c), segments:clipSegs(c),
+      const { job } = await api('/api/render', { ...exportBody(), start:c.start, end:c.end, clip:ks[i] + 1, words:clipWords(c), segments:clipSegs(c),
         ...(auto ? { template:c.template, hook:null, card:null, palette:null } : {}) });
-      const res = await watchP(job, `Short ${i + 1} of ${ks.length} · `);
+      const res = await watchP(job, `Short ${i + 1} of ${todo.length} · `);
       Object.assign(c, { status:'done', video:res.video }); ok++;
     } catch (e) {
       Object.assign(c, { status:'error', err:e.message });
-      if (S.stopAll || /cancel/i.test(e.message)) { ks.slice(i + 1).forEach(k2 => S.best[k2].status = ''); renderBest(); break; }
+      if (S.stopAll || /cancel/i.test(e.message)) { todo.slice(i + 1).forEach(x => x.status = ''); break; }
     }
     renderBest();
   }
-  setStage(`${ok} of ${ks.length} short${ks.length > 1 ? 's' : ''} ready. Watch or download each one under Best clips.`, ok ? 100 : 0);
-  const first = ks.find(k => S.best[k].status === 'done'); if (first !== undefined) watchShort(first);
+  S.batch = false; renderBest();
+  setStage(`${ok} of ${todo.length} short${todo.length > 1 ? 's' : ''} ready. Watch or download each one under Best clips.`, ok ? 100 : 0);
+  const first = S.best.findIndex(c => c.status === 'done'); if (first >= 0) watchShort(first);
 }
 async function cancelJob() { S.stopAll = true; if (S.job) await api(`/api/job/${S.job}/cancel`, {}); }
 const trim = () => ({ start:$('start').value || null, end:$('end').value || null });
@@ -1094,7 +1102,7 @@ async function exportVideo() {
     });
   } catch (e) { setStage('⚠ ' + e.message, 0); }
 }
-function refresh() { $('linkBtn').disabled = !!S.job; if (S.best.length) $('bestBtn').disabled = !!S.job || !S.best.some(c => c.on); $('exportBtn').disabled = !(S.project && S.tpl) || !!S.job; $('pvTopBtn').disabled = !(S.project && S.tpl) || !!S.job; $('analyzeBtn').disabled = !S.project || !!S.job; }
+function refresh() { $('linkBtn').disabled = !!S.job; if (S.best.length) $('bestBtn').disabled = !!S.job || !!S.batch || !S.best.some(c => c.on); $('exportBtn').disabled = !(S.project && S.tpl) || !!S.job; $('pvTopBtn').disabled = !(S.project && S.tpl) || !!S.job; $('analyzeBtn').disabled = !S.project || !!S.job; }
 
 const HELP = {
   claude_code: (st) => !st.claude_cli

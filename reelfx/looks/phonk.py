@@ -91,6 +91,21 @@ def to_src(t, segs):
     return segs[-1][1] if segs else t
 
 
+def lead_in(t, hold, segs):
+    """-> (output s to start from, source s to play) so that the picture freezes on source time t. When the silence cut removed the
+    moment `hold` before t, it starts from the nearest one that was kept."""
+    a = max(t - hold, segs[0][0] if segs else 0)
+    for x0, x1, o in segs:
+        if a < x0:                                         # removed: from the next part if that still comes before t, else the last one
+            if x0 < t - 0.03:
+                return round(o + 0.001, 3), round(t - x0 - 0.001, 3)
+            break
+        if a <= x1:
+            return round(o + a - x0, 3), round(t - a, 3)
+        last = (o + x1 - x0, t - x1)
+    return (round(last[0], 3), round(last[1], 3)) if segs else (round(a, 3), round(t - a, 3))
+
+
 def aim(E, r, port):
     """Find the frame to freeze on: around the shout, the biggest head that is whole in the picture, framed in the upper part."""
     if E.get('x') is not None:
@@ -117,7 +132,7 @@ def aim(E, r, port):
         return
     _, t, h = best
     if E.get('hold'):
-        E['at'] = round(max(E['at'] + t - st - E['hold'], 0), 3)
+        E['at'], E['hold'] = lead_in(t, E['hold'], r['segs'])
     E['x'], E['y'] = round(h[0], 3), round(h[1] + ch * (0.5 - (0.1 if port else 0.08)), 3)
 
 
@@ -260,7 +275,13 @@ def build(r, replan=False, captions=True, words=None, hook=None, punch=None, mus
     tl = json.load(open(f'{b}/timeline.json'))
     M = round(r['dur'], 3)
     pf = f'{b}/plan_phonk.json'
-    if replan or words or hook or punch or handle or not os.path.exists(pf):
+    # the plan's times are for this part of the video with these cuts: another --start/--end or format needs a new plan; the same one
+    # keeps what you edited
+    tk, ff = f'{b}/src_trim.key', f'{b}/plan_phonk.from'
+    this = json.dumps([open(tk).read() if r['src'].endswith('src_trim.mp4') and os.path.exists(tk) else r['src'], r['segs'], W, H])
+    moved = os.path.exists(ff) and open(ff).read() != this
+    open(ff, 'w').write(this)
+    if replan or words or hook or punch or handle or moved or not os.path.exists(pf):
         P = plan(tl, M, words, hook, punch, handle)
         aim(P['end'], r, H > W * 1.5)
         json.dump(P, open(pf, 'w'), indent=1, ensure_ascii=False)

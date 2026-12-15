@@ -77,8 +77,9 @@ def suits(c, wps):
     return 'signature' if wps < 2.0 else 'float'
 
 
-def find(words, src=None, wav=None, n=None, lo=8, hi=60):
-    """-> [dict(start, end, score, opens_with, why, template)], best first. words: the whole video's transcript, source seconds."""
+def find(words, src=None, wav=None, n=None, lo=8, hi=60, loud=None):
+    """-> [dict(start, end, score, opens_with, why, template)], best first. words: the whole video's transcript, source seconds.
+    loud: its reactions(), when they were measured before (else they are read from wav)."""
     from .brain import sentences, hook_score
     S = sentences(words, most=20)                          # (talk with no full stops is split at its pauses)
     if not S:
@@ -86,7 +87,7 @@ def find(words, src=None, wav=None, n=None, lo=8, hi=60):
     total = words[-1]['t1']
     n = n or how_many(total)
     med = sorted(w.get('db', -30) for w in words)[len(words) // 2]
-    H, R = heat(src) if src else [], reactions(loudness(wav))
+    H, R = heat(src) if src else [], reactions(loudness(wav)) if loud is None else [tuple(x) for x in loud]
     base = sorted(v for _, _, v in H)[len(H) // 2] if H else 0
     top = max((v for _, _, v in H), default=1)
     # running totals, so hour-long videos stay quick
