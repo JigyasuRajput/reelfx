@@ -68,9 +68,10 @@ def download(url, dest):
                   '-o', os.path.join(dest.replace('%', '%%'), '%(title).60B-%(id)s.%(ext)s'),
                   '--progress-template', 'download:[fetch] %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s',
                   '--print', 'after_move:[path] %(filepath)s', '--print', 'before_dl:[title] %(title)s',
+                  '--print', 'before_dl:[heat] %(heatmap)j',                   # YouTube's "most replayed" graph, for the clip picker
                   '--', url]                                       # a list, never a shell; `--` so the link is never read as an option
     p = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding='utf-8', errors='replace')
-    path, title, part, last, tail = None, None, 0, -1, []
+    path, title, part, last, tail, heat = None, None, 0, -1, [], None
     for line in p.stdout:
         line = line.rstrip()
         if line.startswith('[fetch] '):
@@ -87,6 +88,11 @@ def download(url, dest):
                 log(f'fetch: downloading {pct}% of {_mb(total)}' + (' (sound)' if part else ''))
         elif line.startswith('[path] '):
             path = line[7:].strip()
+        elif line.startswith('[heat] '):
+            try:
+                heat = json.loads(line[7:]) or None                # most videos under ~50,000 views have none
+            except ValueError:
+                pass
         elif line.startswith('[title] '):
             title = title or line[8:].strip()
         else:
@@ -104,7 +110,7 @@ def download(url, dest):
     part = os.path.join(dest, 'source.json.part')           # written whole or not at all
     with open(part, 'w', encoding='utf-8') as fh:
         json.dump(dict(url=url, title=title or os.path.basename(path), file=os.path.basename(path), duration=round(info['dur'], 2),
-                       w=info['w'], h=info['h']), fh, indent=1, ensure_ascii=False)
+                       w=info['w'], h=info['h'], heatmap=heat), fh, indent=1, ensure_ascii=False)
     os.replace(part, os.path.join(dest, 'source.json'))
     log(f'fetch: done {os.path.basename(path)} ({info["w"]}x{info["h"]}, {info["dur"]:.0f} s)')
     return path

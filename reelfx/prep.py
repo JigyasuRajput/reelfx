@@ -50,6 +50,57 @@ def transcribe(src, b):
     return json.load(open(out))
 
 
+def whole_file(src):
+    """Where a whole video's transcript is remembered, so a short cut from it uses the same words (names heard with their
+    context, and no second transcription)."""
+    import hashlib
+    st = os.stat(src)
+    h = hashlib.sha1(f'{os.path.abspath(src)}|{st.st_size}|{st.st_mtime}|{os.path.basename(whisper_model())}'.encode()).hexdigest()[:20]
+    return os.path.join(os.path.expanduser('~/.reelfx/cache/transcripts'), f'whole_{h}.json')
+
+
+def remember_whole(orig, words):
+    """Keep the whole video's transcript for shorts cut from it. Written aside and swapped in, so nobody reads half a file; the same
+    words again change nothing."""
+    f = whole_file(orig)
+    try:
+        if json.load(open(f)) == words:
+            return
+    except (OSError, ValueError):
+        pass
+    os.makedirs(os.path.dirname(f), exist_ok=True)
+    part = f'{f}.{os.getpid()}.part'
+    with open(part, 'w') as fh:
+        json.dump(words, fh)
+    os.replace(part, f)
+
+
+def cut_transcript(orig, start, end, b, trimmed):
+    """The words of one part of an already transcribed video -> build/words_src.json. False when there is no transcript yet."""
+    f, kf = whole_file(orig), f'{b}/words_from.key'
+    try:
+        whole = json.load(open(f))
+        key = json.dumps([f, os.path.getmtime(f), start, end])
+    except (OSError, ValueError):                          # none yet, or unreadable: transcribe this part as usual
+        return False
+    wav, out = f'{b}/src.wav', f'{b}/words_src.json'
+    if (os.path.exists(kf) and open(kf).read() == key and os.path.exists(out) and fresh(wav, trimmed)
+            and os.path.exists(f'{wav}.key') and open(f'{wav}.key').read() == trimmed and fresh(out, wav)):
+        return True                                        # already these words (and any you corrected since)
+    a = float(start or 0); z = float(end) if end is not None else 1e9
+    ws = [dict(w, t0=round(max(w['t0'] - a, 0), 3), t1=round(min(w['t1'], z) - a, 3)) for w in whole
+          if (w['t0'] + w['t1']) / 2 > a and (w['t0'] + w['t1']) / 2 < z]
+    if not ws:
+        return False
+    run(['ffmpeg', '-v', 'error', '-y', '-i', trimmed, '-vn', '-ac', '1', '-ar', '16000', wav])
+    open(f'{wav}.key', 'w').write(trimmed)
+    with open(out, 'w') as fh:
+        json.dump(ws, fh, indent=0)
+    open(kf, 'w').write(key)
+    log('transcript: this part of the whole video')
+    return True
+
+
 def apply_fixes(words, src, off=0.0):
     """Your corrections of misheard words (<video>.fixes.json, written by the app when you double-click a word):
     [{"t0", "t1", "from", "w"}] in seconds of the full video. Whisper's timings shift a little between runs (another
@@ -144,78 +195,182 @@ def to_cut(t, m, total):
 
 # ---------------------------------------------------------------- reframe
 def shot_cuts(src, thresh=0.1):
-    """Source times of hard camera cuts (multi-cam talks and podcasts), from ffmpeg scene detection."""
-    r = subprocess.run(['ffmpeg', '-v', 'info', '-i', src, '-vf', f"scale=320:-2,select='gt(scene,{thresh})',showinfo", '-an', '-f', 'null', '-'],
-                       capture_output=True, text=True)
-    ts = [float(x) for x in re.findall(r'pts_time:([0-9.]+)', r.stderr)]
+    """Source times of hard camera cuts (multi-cam talks and podcasts), from ffmpeg scene detection. A cut is one lone jump in the
+    picture; a fast handheld pan is many in a row, and is not a cut."""
+    r = subprocess.run(['ffmpeg', '-v', 'error', '-i', src, '-vf', f"scale=320:-2,select='gt(scene,{thresh})',metadata=print:key=lavfi.scene_score:file=-",
+                        '-an', '-f', 'null', '-'], capture_output=True, text=True)
+    hits = [(float(t), float(v)) for t, v in re.findall(r'pts_time:([0-9.]+)\s+lavfi\.scene_score=([0-9.]+)', r.stdout)]
+    groups = []
+    for h in hits:
+        if groups and h[0] - groups[-1][-1][0] <= 0.15:
+            groups[-1].append(h)
+        else:
+            groups.append([h])
     out = []
-    for t in ts:                                     # ignore flashes: shots shorter than 0.4 s
-        if not out or t - out[-1] > 0.4:
+    for g in groups:
+        top = max(range(len(g)), key=lambda q: g[q][1])
+        t, v = g[top]
+        rest = sorted(x for q, (_, x) in enumerate(g) if q != top)
+        if len(g) >= 3 and v < 2.2 * rest[len(rest) // 2]:
+            continue                                 # a pan (a real cut inside one still stands well above it)
+        if not out or t - out[-1] > 0.4:             # ignore flashes: shots shorter than 0.4 s
             out.append(round(t, 3))
     return out
 
 
+def heads(a):
+    """The people in one matte (rows x cols, 0..1) -> [(x of the head, y of its top, size)], fractions of the frame. Heads are the
+    high points of the outline, so two people still count as two when an arm or a shoulder joins them."""
+    import numpy as np
+    h, w = a.shape
+    on = a > 0.5
+    n = max(3, round(w * 0.02)) | 1
+    top = np.where(on.any(0), on.argmax(0), h).astype(np.float32)
+    top = np.median(np.lib.stride_tricks.sliding_window_view(np.pad(top, n // 2, mode='edge'), n), axis=1)
+    fill = on.sum(0) / h
+    out = []
+    for c in np.argsort(top, kind='stable'):               # the highest points first
+        if top[c] > h * 0.85:
+            break
+        if any(abs(c / w - x) < 0.11 for x, _, _ in out):
+            continue
+        l, r = max(0, c - round(w * 0.09)), min(w, c + round(w * 0.09) + 1)
+        sides = [top[max(0, c - round(w * 0.1))] if c > w * 0.1 else h, top[min(w - 1, c + round(w * 0.1))] if c < w * 0.9 else h]
+        size = float(fill[l:r].mean())
+        if max(sides) - top[c] < h * 0.04 or min(sides) < top[c] - h * 0.02 or size < 0.12:     # a slope of someone else, or a speck
+            continue
+        band = on[int(top[c]):int(top[c] + h * 0.14) + 1, l:r].sum(0)
+        x = float((band * np.arange(l, r)).sum() / max(band.sum(), 1) / w)
+        out.append((x, float(top[c] / h), size))
+    return out[:4]
+
+
+def follow(found):
+    """One head per probe: the biggest person, without hopping to someone else for a moment. found: [[(x, y, size), ...], ...]"""
+    cost, back = [], []
+    for k, hs in enumerate(found):
+        row, b = [], []
+        for x, y, s in hs or [(None, None, 0)]:
+            own = -2.2 * s + (0.5 if x is not None and not 0.06 < x < 0.94 else 0)
+            if not k:
+                row.append(own); b.append(0); continue
+            steps = [c + (0.3 if x is None or p[0] is None else min(abs(x - p[0]) * 5, 2.2)) for c, p in zip(cost[-1], found[k - 1] or [(None, None, 0)])]
+            m = min(range(len(steps)), key=steps.__getitem__)
+            row.append(own + steps[m]); b.append(m)
+        cost.append(row); back.append(b)
+    out, m = [], min(range(len(cost[-1])), key=cost[-1].__getitem__) if cost else 0
+    for k in range(len(found) - 1, -1, -1):
+        out.append(found[k][m] if found[k] else None)
+        m = back[k][m]
+    return out[::-1]
+
+
+def mattes(src, ts, b, info, tag='probe'):
+    """The people in single frames of a video, at the times ts -> [frame][row][col] 0..1, 360 rows high."""
+    import numpy as np
+    for f in os.listdir(b):
+        if re.fullmatch(tag + r'_\d+\.png', f):
+            os.remove(os.path.join(b, f))
+    for i, t in enumerate(ts):                             # exactly one frame per time
+        run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', src, '-frames:v', '1', '-vf', 'scale=-2:360', f'{b}/{tag}_{i:03d}.png'], quiet=i > 0)
+    run(['ffmpeg', '-v', 'error', '-y', '-framerate', '1', '-i', f'{b}/{tag}_%03d.png', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '1', f'{b}/{tag}.mp4'])
+    npx_hf('remove-background', f'{b}/{tag}.mp4', '-o', f'{b}/{tag}.webm', heavy=True, stdout=subprocess.DEVNULL)
+    w = round(360 * info['w'] / info['h'] / 2) * 2
+    raw = subprocess.run(['ffmpeg', '-v', 'error', '-c:v', 'libvpx-vp9', '-i', f'{b}/{tag}.webm', '-vf', f'scale={w}:360,format=rgba',
+                          '-f', 'rawvideo', '-'], capture_output=True).stdout
+    return np.frombuffer(raw, np.uint8).reshape(-1, 360, w, 4)[..., 3].astype(np.float32) / 255
+
+
+def steady(runs, least, found):
+    """Drop framings that last less than `least` probes: the one before (or after) is held instead, so the picture doesn't flicker.
+    Not when that person has left: an empty frame is worse than a quick cut. found: every head, per probe."""
+    def stays(q, to):                                      # is the person of run `to` still there during run q?
+        xs = [x for _, x in (runs[to] if to < q else runs[to][::-1]) if x is not None]
+        return bool(xs) and sum(any(abs(h[0] - xs[-1]) < 0.2 for h in found[i]) for i, _ in runs[q]) * 2 >= len(runs[q])
+    while len(runs) > 1:
+        opts = []
+        for q in range(len(runs)):
+            near = [to for to in (q - 1, q + 1) if 0 <= to < len(runs) and stays(q, to)]
+            if len(runs[q]) < least and near:
+                opts.append((len(runs[q]), q, max(near, key=lambda t: len(runs[t]))))
+        if not opts:
+            break
+        _, k, to = min(opts)
+        blank = [(i, None) for i, _ in runs[k]]
+        runs[to] = runs[to] + blank if to < k else blank + runs[to]
+        runs.pop(k)
+        q = 0
+        while q + 1 < len(runs):                           # the same person on both sides of what was dropped: one run again
+            a = [x for _, x in runs[q] if x is not None][-1:]; z = [x for _, x in runs[q + 1] if x is not None][:1]
+            if a and z and abs(a[0] - z[0]) <= 0.27:
+                runs[q] += runs.pop(q + 1)
+            else:
+                q += 1
+    return runs
+
+
 def speaker_x(src, b, info):
-    """Where the speaker is, as [[shot start (source s), fraction of frame width], ...]: one entry per camera shot."""
+    """Where the speaker is, as [[source s, fraction of frame width, shot], ...]. A new shot number is a hard cut: the camera cut,
+    or the frame jumps from one person to the other."""
     out = f'{b}/speaker_x.json'
     if fresh(out, src):
         d = json.load(open(out))
-        if 'shots' in d:
+        if d.get('v') == 4:
             return d['shots']
     # shared cache: the same footage is only scanned once, whatever the template (the scan is a background removal)
     import hashlib
-    hsh = hashlib.sha1(f'{os.path.getsize(src)}'.encode())
+    hsh = hashlib.sha1(f'heads4|{os.path.getsize(src)}'.encode())
     with open(src, 'rb') as fh:
         hsh.update(fh.read(4 << 20)); fh.seek(max(0, os.path.getsize(src) - (4 << 20))); hsh.update(fh.read())
     cache = os.path.join(os.path.expanduser('~/.reelfx/cache/speaker'), hsh.hexdigest()[:24] + '.json')
     if os.path.exists(cache):
         try:
-            keys = json.load(open(cache))['shots']
-            json.dump({'shots': keys}, open(out, 'w'))
+            d = json.load(open(cache))
+            json.dump(d, open(out, 'w'))
             log('speaker keyframes reused from cache')
-            return keys
+            return d['shots']
         except Exception:
             pass
     starts = [0.0] + [t for t in shot_cuts(src) if 0.3 < t < info['dur'] - 0.3]
     ends = starts[1:] + [info['dur']]
+    every = 0.25 if info['dur'] <= 45 else 0.5             # a short clip is looked at more often: handheld cameras move fast
     ts, owner = [], []
-    for k, (a, e) in enumerate(zip(starts, ends)):    # a probe every ~0.5 s inside each shot, so the crop can follow the head
-        n = max(1, int(round((e - a) / 0.5)))
+    for k, (a, e) in enumerate(zip(starts, ends)):         # probes inside each shot, so the crop can follow the head
+        n = max(1, int(round((e - a) / every)))
         for j in range(n):
             ts.append(a + (e - a) * (j + 0.5) / n); owner.append(k)
-    for i, t in enumerate(ts):                         # exactly one frame per probe time
-        run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', src, '-frames:v', '1', '-vf', 'scale=-2:360', f'{b}/probe_{i:03d}.png'])
-    run(['ffmpeg', '-v', 'error', '-y', '-framerate', '1', '-i', f'{b}/probe_%03d.png', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '1', f'{b}/probe.mp4'])
-    npx_hf('remove-background', f'{b}/probe.mp4', '-o', f'{b}/probe.webm', heavy=True, stdout=subprocess.DEVNULL)
+    A = mattes(src, ts, b, info)
     import numpy as np
-    w = round(360 * info['w'] / info['h'] / 2) * 2
-    raw = subprocess.run(['ffmpeg', '-v', 'error', '-c:v', 'libvpx-vp9', '-i', f'{b}/probe.webm', '-vf', f'scale={w}:360,format=rgba',
-                          '-f', 'rawvideo', '-'], capture_output=True).stdout
-    A = np.frombuffer(raw, np.uint8).reshape(-1, 360, w, 4)[..., 3].astype(np.float32) / 255
-    per = {}
-    for k, a in zip(owner, A):
-        rows = np.where(a.sum(axis=1) > 3)[0]
-        if len(rows) == 0:
-            continue
-        top = a[rows[0]:rows[0] + max(8, int(a.shape[0] * 0.14))]            # the head (close-ups: shoulders would pull it off-centre)
-        col = top.sum(axis=0)
-        per.setdefault(k, []).append(float((col * np.arange(w)).sum() / col.sum()) / w)
-    allx = [x for v in per.values() for x in v]
-    fallback = float(np.median(allx)) if allx else 0.5
-    # keyframes [source t, x, shot]; within a shot the x is smoothed (median of 3, then a 1-2-1 blur) and eased by the crop
-    keys, j = [], 0
-    for k, (a, e) in enumerate(zip(starts, ends)):
-        got = per.get(k) or []
-        own = [t for t, o in zip(ts, owner) if o == k]
-        vals = got if len(got) == len(own) else [float(np.median(got))] * len(own) if got else [fallback] * len(own)
-        med = [float(np.median(vals[max(0, i - 1):i + 2])) for i in range(len(vals))]
-        sm = [(med[max(i - 1, 0)] + 2 * med[i] + med[min(i + 1, len(med) - 1)]) / 4 for i in range(len(med))]
-        keys += [[round(t, 3), round(x, 3), k] for t, x in zip(own, sm)]
-        keys[-len(own)][0] = round(a, 3)                  # each shot starts exactly at its cut
-    json.dump({'shots': keys}, open(out, 'w'))
+    found = [heads(a) for a in A[:len(ts)]] + [[]] * max(len(ts) - len(A), 0)
+    keys, shot = [], 0
+    seen = [h[0] for hs in found for h in hs[:1]]
+    last = float(np.median(seen)) if seen else 0.5
+    for k, a in enumerate(starts):
+        own = [i for i, o in enumerate(owner) if o == k]
+        path = follow([found[i] for i in own])
+        # cut where the frame changes person; in between, a smoothed glide (median of 3, then a 1-2-1 blur)
+        runs, cur, prev = [], [], None
+        for i, h in zip(own, path):
+            if h and prev is not None and abs(h[0] - prev) > 0.27 and cur:
+                runs.append(cur); cur = []
+            cur.append((i, h[0] if h else None))
+            prev = h[0] if h else prev
+        runs.append(cur)
+        runs = steady(runs, round(0.9 / every), found)
+        for q, rn in enumerate(runs):
+            known = [(i, x) for i, x in rn if x is not None]
+            vals = [x if x is not None else min(known, key=lambda e: abs(e[0] - i))[1] if known else last for i, x in rn]
+            last = vals[-1]
+            med = [float(np.median(vals[max(0, i - 1):i + 2])) for i in range(len(vals))]
+            sm = [(med[max(i - 1, 0)] + 2 * med[i] + med[min(i + 1, len(med) - 1)]) / 4 for i in range(len(med))]
+            t0 = a if not q else (ts[rn[0][0]] + ts[rn[0][0] - 1]) / 2     # each run starts exactly at its cut
+            keys += [[round(t0 if not n else ts[i], 3), round(x, 3), shot] for n, ((i, _), x) in enumerate(zip(rn, sm))]
+            shot += 1
+    d = {'shots': keys, 'v': 4}
+    json.dump(d, open(out, 'w'))
     os.makedirs(os.path.dirname(cache), exist_ok=True)
-    json.dump({'shots': keys}, open(cache, 'w'))
-    log(f'speaker keyframes: {len(keys)} over {len(starts)} shot(s)')
+    json.dump(d, open(cache, 'w'))
+    log(f'speaker keyframes: {len(keys)} over {shot} shot(s)')
     return keys
 
 
@@ -396,12 +551,15 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
             run(['ffmpeg', '-v', 'error', '-y', *a, '-i', src, '-c:v', 'libx264', '-crf', '12', '-preset', 'fast',
                  '-c:a', 'aac', '-b:a', '256k', trimmed])
             open(key, 'w').write(sig)
+        cut_transcript(orig, start, end, b, trimmed)        # (also when this part was cut before the whole video was transcribed)
         src = trimmed
     info = probe(src)
     if fmt == 'source':
         fmt = '9:16' if info['h'] >= info['w'] else '16:9'
     W, H = FORMATS[fmt]
     words = transcribe(src, b) if info['audio'] else []
+    if src == orig and words:                           # remember the whole video's transcript for shorts cut from it
+        remember_whole(orig, words)
     if apply_fixes(words, orig, float(start or 0)):     # words you corrected in the app
         json.dump(words, open(f'{b}/words_src.json', 'w'), indent=0)
     cuts = []

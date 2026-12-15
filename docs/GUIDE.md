@@ -86,14 +86,17 @@ From a terminal: `reelfx merge a.mp4 b.mp4 c.mp4 -o joined.mp4 [--crossfade 0.4]
 
 **Only use your own videos or videos you have permission to clip.**
 
-Paste a YouTube link (or a podcast, talk or interview: any link [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports) under the drop box and press **Get shorts**. reelfx downloads the best MP4 up to 1080p into the project, like a dropped file, and listens to it. A video longer than 75 seconds gets its **Best clips** under the player: the 3 best 20 to 60 second windows, each a complete thought that opens on a strong line, with its times and first words. Tick the ones you want, pick a template and press **Export shorts**: each clip renders as its own short (9:16; a 16:9 source is reframed to follow the speaker), ready to watch and download. **Edit this clip** trims to one clip instead, so you can change words and effects before exporting it. The clips are picked by reelfx itself, so this works in Manual mode with no AI; in AI mode the AI sees the same clips.
+Paste a YouTube link (or a podcast, talk or interview: any link [yt-dlp](https://github.com/yt-dlp/yt-dlp) supports) under the drop box and press **Get shorts**. reelfx downloads the best MP4 up to 1080p into the project, like a dropped file, and listens to it. A video longer than 75 seconds gets its **Best clips** under the player, with the times, the first words and why each was picked. How many depends on the length (about 5 for 10 minutes, 9 for half an hour, 12 for an hour, 20 at most), or choose a number yourself. Tick the ones you want, keep **Best for each clip** or pick one template for all, and press **Export shorts**: each clip renders as its own short (9:16; a 16:9 source is reframed to follow the speaker), ready to watch and download. **Edit this clip** trims to one clip instead, so you can change words and effects before exporting it. **Edit this clip** is also the place to fix a pick.
+
+How clips are picked, with no AI: whole sentences, 8 to 60 seconds, scored on what viewers replayed most (YouTube's own graph, when the video has one), a strong first line, a question that gets its answer, and a shout or laugh near the end. It cannot follow a joke or a story the way a person does. With an AI connected, ask it for one clip at a time (*"find the funniest moment and make it Phonk"*): it reads the transcript and the same list, picks the part, the template and the words, and you export that edit. **Export shorts** always uses reelfx's own list. In Claude over MCP, the agent can do the whole batch, punchlines included.
 
 Downloading needs yt-dlp, once: `brew install yt-dlp` on a Mac, `winget install yt-dlp.yt-dlp` on Windows (or `pip install yt-dlp` on either). `reelfx doctor` says if it's there.
 
 From a terminal, every command takes a link wherever it takes a file (downloaded once into `~/.reelfx/downloads`, reused after that):
 
 ```bash
-reelfx shorts https://youtu.be/… --template float      # the 3 best clips, each rendered as a short in this folder
+reelfx shorts https://youtu.be/…                       # the best clips, each with a template that suits it, in this folder
+reelfx shorts https://youtu.be/… --template phonk --count 5
 reelfx shorts https://youtu.be/… --list                # only list the clips and their times
 reelfx creator https://youtu.be/… --start 62 --end 104 # one part, any template
 reelfx fetch https://youtu.be/…                        # just download it; prints the file
@@ -120,6 +123,7 @@ In Claude or any MCP agent: *"make 3 shorts from https://youtu.be/…"*. `analyz
 |---|---|---|
 | **Float** | Your clip in a rounded glass frame that floats and moves in 3D (drifts, tilts, slides to a new spot each chapter, a sheen across the glass) over a living gradient that starts green and wipes to ocean, sunset and violet; on key words the frame steps back and the word flies in as 3D glass type. No cutout, so it's fast | `reelfx float clip.mp4 [--words "YEARS,AUDIENCE"]` |
 | **Spiral** | Your own room stays as it is. At the start only you flicker in like a hologram (white-hot frames, colour-split ghosts) while the background stays still; on key words big 3D type lands behind your head with a short flash and on a few of them three glowing 3D spiral lines wind round it, passing in front of you and behind you. On tight framing the word goes in front, over your hair, never over your face. Palettes: ice, neon, gold, lime | `reelfx spiral clip.mp4 [--words "TAKEN,EVERYONE"] [--palette neon]` |
+| **Phonk** | Hard fan edit for reactions, debates, sports and streams. Crushed, sharpened picture with a heavy vignette and a slow push-in; small glowing caps typed on letter by letter (key words red, green, cyan or yellow, each keeping its colour); the screen flashes red on a shout; then the frame smears up and down and snaps sharp on a slow-motion reaction with the punchline and 💀 as the beat drops. The beat is a plain one made from the bundled CC0 sounds; Add your own track in the app (**Music**) or with `reelfx music add track.mp3`: its drop is found and lined up with the ending, and it stays your default (`--music beat` or `none` for one video). Tracks stay on your computer; post only with music you may use. Fast, no cutout. Skill: `reelfx-phonk` | `reelfx phonk clip.mp4 --words "DHONI,VIRAT" --hook "who is the goat?" --punch "Dhoni won?"` |
 | **Clone** | You, two or three times in the same shot. Film on a fixed camera: the main take where you stand and talk, then the other lines from other spots (left, right, closer). reelfx cuts the clones out of their takes and drops them into the main one. It opens zoomed in while only you glitch in over the empty room; each clone glitches in (red/cyan split, slices, blinks) with a punch zoom, a glitch sound and a camera click; white Studio-style captions follow every line; an end card holds your call to action. A small plan says which part is which: Claude writes it for you (skill `reelfx-clone`) | `reelfx clone takes.mov --plan plan.json` |
 | **Signature** | Widescreen picture in a band, tall Anton captions rising in, red words, full-screen red title cards that wipe in on hero words and a white-then-black closing card | `reelfx signature clip.mp4 --words "FAILURE,CLOSER,GOAL"` |
 | **Studio** | Premium tech-creator edit: wide geometric type, clean subtitles brightening word by word, giant words behind your head with a camera push, red-bar lower thirds, question headings, story-sticker card, natural colour, punch-ins | `reelfx studio clip.mp4 --words "MAC,MONITOR" --card "Which monitor for Mac?"` |
@@ -342,7 +346,7 @@ reelfx clean podcast.mp4 --start 62 --end 118          # clip a section of a lon
 reelfx worldswap IN.mp4 --prompt "inside a colossal gold vault" --at 4.2
 reelfx worldswap IN.mp4 --bg my-photo.jpg              # use your own background instead of FLUX
 reelfx prep IN.mp4                                     # transcript + cut + cutout only
-reelfx shorts https://youtu.be/… --template studio     # a link or long video -> the 3 best clips as shorts
+reelfx shorts https://youtu.be/… --template studio     # a link or long video -> its best clips as shorts
 ```
 
 ```bash
