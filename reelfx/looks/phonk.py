@@ -5,8 +5,8 @@ slow-motion reaction shot with the punchline and a skull when the beat drops.
 - picture: baked once with ffmpeg (contrast, clarity, rosy skin, vignette); follows the speaker, slow push-in, resets on each line
 - captions: white caps; key words glow red / green / cyan / yellow, and a word keeps its colour through the whole video
 - shouts: the screen goes red and clears, with a punch zoom and a shake
-- the beat: muffled and quiet just before the ending, full on the drop. Your own track with --music FILE (its drop is found and
-  lined up with the ending), else a plain beat arranged from the bundled CC0 sounds. "none" for no beat
+- the beat: muffled and quiet just before the ending, full on the drop. Your own track (reelfx music add FILE, or --music FILE): its
+  drop is found and lined up with the ending. Else a plain beat arranged from the bundled CC0 sounds; "none" for no beat
 - no cutout needed, so it is a fast template
 
 Plan (editable): <work>/build/plan_phonk.json - "label" (the *narrator line* at the start), "colors" (word -> colour), "hits"
@@ -41,7 +41,8 @@ def say(w):
 def plan(tl, dur, words=None, hook=None, punch=None, handle=None):
     ws = [w for w in tl['words'] if say(w['w'])]
     med = sorted(w.get('db', -30) for w in ws)[len(ws) // 2] if ws else -30
-    heroes = [clean(w).upper() for w in words] if words else [h['word'].upper() for h in (brain.analyze(ws, dur)['heroes'] if ws else [])]
+    heroes = [clean(w).upper() for w in words] if words else [h['word'].upper() for h in (brain.analyze(ws, dur)['heroes'] if ws else [])
+                                                                     if h['word'].lower() not in FILLER]
     colors = {}
     for h in heroes:                                       # your words first, each with its own colour
         colors.setdefault(h, ORDER[len(colors) % 4])
@@ -49,7 +50,7 @@ def plan(tl, dur, words=None, hook=None, punch=None, handle=None):
         if any(say(w['w']) in colors for w in g):
             continue
         best = max(g, key=lambda w: score(w, med))
-        if '*' in say(best['w']) or clean(best['w']).lower() not in STOP | FILLER:
+        if '*' in say(best['w']) or clean(best['w']).lower().replace("'", '') not in STOP | FILLER:
             colors[say(best['w'])] = ORDER[len(colors) % 4]
     hits = []                                              # shouts: clearly louder than the rest, or a swear word
     for w in sorted(ws, key=lambda w: -(w.get('db', med) + (6 if '*' in say(w['w']) else 0))):
@@ -60,10 +61,16 @@ def plan(tl, dur, words=None, hook=None, punch=None, handle=None):
         w = max(ws, key=lambda w: w.get('db', med))
         if w.get('db', med) - med > 3 and 1.0 < w['t0'] < dur - 0.3:
             hits.append(round(w['t0'], 3))
-    at = max(hits) if hits else max(dur - 1.2, 0)
-    top = heroes[0] if heroes else (max(ws, key=lambda w: score(w, med))['w'].upper() if ws else '')
+    at = max(hits) if hits else max(dur - 1.2, 0)       # the face is on the shout itself: slow into it, then freeze
+    # the punchline: your first word, else the one the clip keeps coming back to, above all near its end
+    seen = {}
+    for w in ws:
+        c = clean(w['w']).lower()
+        if len(c) > 2 and '*' not in say(w['w']) and c.replace("'", '') not in STOP | FILLER | {'better', 'come', 'always', 'love'}:
+            seen[c] = seen.get(c, 0) + (0.4 + w['t0'] / max(dur, 1)) * (1.5 if w['w'].strip()[:1].isupper() else 1) * max(score(w, med), 1)
+    top = heroes[0] if words else max(seen, key=seen.get).upper() if seen else ''
     return dict(label=hook or '', label_t1=2.2, colors=colors, hits=sorted(hits), cap_y=0.68 if tl['H'] > tl['W'] * 1.5 else 0.78, shots=[],
-                end=dict(at=round(min(at + 0.1, max(dur - 0.9, 0)), 3), speed=0.45, hold=None, zoom=1.2, x=None, y=0.6, dur=2.2,
+                end=dict(at=round(max(min(at - 0.08, dur - 0.6), 0), 3), speed=0.2 if hits else 0.45, hold=0.2 if hits else None, zoom=1.25, x=None, y=0.6, dur=2.2,
                          text=punch or (clean(top).upper() + '?' if top else ''), emoji='💀', text_y=0.645 if tl['H'] > tl['W'] * 1.5 else 0.6),
                 handle=handle or '')
 
@@ -82,6 +89,36 @@ def to_src(t, segs):
         if t <= o + (b - a):
             return a + max(t - o, 0)
     return segs[-1][1] if segs else t
+
+
+def aim(E, r, port):
+    """Find the frame to freeze on: around the shout, the biggest head that is whole in the picture, framed in the upper part."""
+    if E.get('x') is not None:
+        return
+    from ..prep import mattes, heads
+    si, st = probe(r['src']), to_src(E['at'], r['segs'])
+    ts = [round(st - 0.3 + q * 0.06, 3) for q in range(17)]
+    ts = [t for t in ts if 0.05 < t < si['dur'] - 0.05]
+    cw = min(1, si['h'] * r['W'] / r['H'] / si['w']) / E['zoom']; ch = min(1, si['w'] * r['H'] / r['W'] / si['h']) / E['zoom']
+    try:
+        found = [(t, heads(a)) for t, a in zip(ts, mattes(r['src'], ts, r['build'], si, 'freeze'))]
+    except (subprocess.CalledProcessError, ValueError) as e:
+        log(f'phonk: could not look for the face ({e}); the ending keeps its default framing')
+        return
+    best = None
+    for q, (t, hs) in enumerate(found):
+        for h in hs:                                       # whole in the crop, then holding still (a sharp face, not a smear), then big
+            side = min(h[0], 1 - h[0])
+            moved = max([min([abs(h[0] - o[0]) for o in found[n][1]] or [0.2]) for n in (q - 1, q + 1) if 0 <= n < len(found)] or [0])
+            sc = (side > cw * 0.42) - 3 * max(0, cw * 0.42 - side) - 7 * min(moved, 0.1) + h[2] - abs(t - st - 0.1) * 0.15
+            if best is None or sc > best[0]:
+                best = (sc, t, h)
+    if not best:
+        return
+    _, t, h = best
+    if E.get('hold'):
+        E['at'] = round(max(E['at'] + t - st - E['hold'], 0), 3)
+    E['x'], E['y'] = round(h[0], 3), round(h[1] + ch * (0.5 - (0.1 if port else 0.08)), 3)
 
 
 def picture(r, P, M):
@@ -115,7 +152,7 @@ def picture(r, P, M):
     x0 = min(max(fx * si['w'] - cw / 2, 0), si['w'] - cw); y0 = min(max(E.get('y', 0.4) * si['h'] - ch / 2, 0), si['h'] - ch)
     sp = min(max(float(E.get('speed') or 0.45), 0.2), 1)
     n = len(inp) // 2
-    inp += ['-ss', f'{st:.3f}', '-t', f'{min(float(E.get("hold") or 99), E["dur"] * sp + 0.1):.3f}', '-i', src]
+    inp += ['-ss', f'{st:.3f}', '-t', f'{min(float(E["hold"]) + 1 / si["fps"] if E.get("hold") else 99, E["dur"] * sp + 0.1):.3f}', '-i', src]
     fc = (f"{main}fps=30,trim=0:{M:.3f},setpts=PTS-STARTPTS,setsar=1,{GRADE},format=yuv420p[m];"
           f"[{n}:v]crop={int(cw) // 2 * 2}:{int(ch) // 2 * 2}:{int(x0)}:{int(y0)},scale={W}:{H}:flags=lanczos,setpts=(PTS-STARTPTS)/{sp},fps=30,"
           f"tpad=stop_mode=clone:stop_duration={E['dur'] + 1:.1f},trim=0:{E['dur']:.3f},setpts=PTS-STARTPTS,setsar=1,{GRADE},format=gbrp,{BLOOM},format=yuv420p[e];"
@@ -163,14 +200,17 @@ def arrange(total, drop, sr=44100):
 
 
 def find_drop(x, sr, need):
-    """Where a track's beat drops: the biggest jump in bass energy, with room left to play after it."""
+    """Where a track's beat drops: the bass is much louder in the 2 s after than in the 3 s before, with room left to play."""
     import numpy as np
-    hop = sr // 10
-    e = np.sqrt((x[:len(x) // hop * hop].mean(1).reshape(-1, hop) ** 2).mean(1)) + 1e-5
-    e = 20 * np.log10(e)
-    best = (-99, 0.0)
-    for i in range(10, len(e) - int(need * 10)):
-        best = max(best, (float(e[i:i + 12].mean() - e[i - 10:i].mean()), i / 10))
+    hop = sr // 20
+    p = np.concatenate([[0], np.cumsum((x[:len(x) // hop * hop].mean(1).reshape(-1, hop) ** 2).mean(1))])
+    rms = lambda i, j: np.sqrt((p[j] - p[i]) / (j - i)) + 1e-3
+    full = rms(0, len(p) - 1)
+    best = (0.0, 0.0)
+    for i in range(60, len(p) - 1 - max(int(need * 20), 40)):
+        after = rms(i, i + 40)
+        if after > full * 0.8:                             # (a drop is loud, not just louder than silence)
+            best = max(best, (float(after / rms(i - 60, i)), i / 20))
     return best[1]
 
 
@@ -191,8 +231,12 @@ def bed(b, A, M, total, words, music):
     def save(y, f):
         w = wave.open(f, 'wb'); w.setnchannels(2); w.setsampwidth(2); w.setframerate(sr)
         w.writeframes((np.clip(y, -1, 1) * 32767).astype('<i2').tobytes()); w.close()
-    x /= np.abs(x).max() + 1e-6
-    x = np.tanh(1.6 * x) * 0.9
+    if music:                                              # a finished song: one loudness for every track, measured on the drop
+        x = np.clip(x * 0.3 / (np.sqrt((x[int(M * sr):] ** 2).mean()) + 1e-4), -1, 1)
+        quiet, talking, drop = 0.5, 0.28, 0.95
+    else:
+        x = np.tanh(1.6 * x / (np.abs(x).max() + 1e-6)) * 0.9
+        quiet, talking, drop = 0.34, 0.16, 0.85
     save(x, tmp)
     muf = pcm(tmp, filt='lowpass=f=260')[:n]
     muf = np.pad(muf, ((0, n - len(muf)), (0, 0)))
@@ -202,7 +246,7 @@ def bed(b, A, M, total, words, music):
     for w in words:
         talk[int(max(w['t0'] - 0.08, 0) * sr):int((w['t1'] + 0.12) * sr)] = 1
     k = int(0.08 * sr); c = np.cumsum(np.pad(talk, (k, k), mode='edge')); talk = (c[2 * k:] - c[:-2 * k]) / (2 * k)
-    g = np.where(t < M, 0.34 - 0.18 * talk[:n], 0.85)
+    g = np.where(t < M, quiet - (quiet - talking) * talk[:n], drop)
     y = x * (g * (1 - hush))[:, None] + muf * (g * hush * 0.8)[:, None]
     f = int(0.25 * sr); y[-f:] *= np.linspace(1, 0, f)[:, None]
     save(y, f'{A}/beat.wav')
@@ -211,20 +255,22 @@ def bed(b, A, M, total, words, music):
 # ---------------------------------------------------------------- build
 def build(r, replan=False, captions=True, words=None, hook=None, punch=None, music=None, handle=None):
     W, H, work, A, b = r['W'], r['H'], r['work'], r['assets'], r['build']
+    from ..music import resolve
+    music = resolve(music)
     tl = json.load(open(f'{b}/timeline.json'))
     M = round(r['dur'], 3)
     pf = f'{b}/plan_phonk.json'
     if replan or words or hook or punch or handle or not os.path.exists(pf):
-        json.dump(plan(tl, M, words, hook, punch, handle), open(pf, 'w'), indent=1, ensure_ascii=False)
+        P = plan(tl, M, words, hook, punch, handle)
+        aim(P['end'], r, H > W * 1.5)
+        json.dump(P, open(pf, 'w'), indent=1, ensure_ascii=False)
     P = json.load(open(pf))
     E = P['end']
     total = M + E['dur']
     k, port = min(W, H) / 1080, H > W * 1.5
     picture(r, P, M)
     if music != 'none':
-        if music and not os.path.exists(os.path.expanduser(music)):
-            raise SystemExit(f'reelfx phonk: no such music file: {music}')
-        bed(b, A, M, total, tl['words'], os.path.abspath(os.path.expanduser(music)) if music else None)
+        bed(b, A, M, total, tl['words'], music)
     from .papercut import library_sounds, cue
     lib = library_sounds(A, SFX.write_all(A), SOUNDS, 'phonk')
 

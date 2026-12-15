@@ -41,7 +41,7 @@ TEMPLATES = [
     dict(id='scenes', name='Scenes', cmd=['scenes'], desc='You are moved into cinematic rooms that change on key words behind a 3D satin ribbon, paper silhouette scene, face-tracking HUD. Showpiece, boring or messy rooms.', opts=['words'], fmt='9:16', tag='Showpiece', cats=['cinematic', '3d']),
     dict(id='float', name='Float', cmd=['float'], desc='Your clip in a glass frame that floats and moves in 3D over a living gradient (green, then ocean, sunset, violet as you talk); key words fly in as 3D glass type while the frame steps back. Fast: no cutout. Explainers, podcasts, tips.', opts=['words'], fmt='9:16', tag='Fast', cats=['cinematic', 'viral']),
     dict(id='spiral', name='Spiral', cmd=['spiral'], desc='Your own room stays as it is: you flicker in like a hologram, then key words land behind your head as big 3D type with a flash, and on a few of them glowing 3D spiral lines wind round, passing behind you and in front of you. Hooks, launches, hype lines.', opts=['words', 'palette'], palettes=['ice', 'neon', 'gold', 'lime'], fmt='9:16', tag='New', cats=['cinematic', 'viral']),
-    dict(id='phonk', name='Phonk', cmd=['phonk'], desc='Hard fan edit: crushed, sharp picture, small glowing caps typed letter by letter, the screen flashes red on a shout, then a vertical blur snaps into a slow-motion reaction with the punchline and a skull as the beat drops. Reactions, debates, sports, streams.', opts=['words', 'hook'], fmt='9:16', tag='New', cats=['viral']),
+    dict(id='phonk', name='Phonk', cmd=['phonk'], desc='Hard fan edit: crushed, sharp picture, small glowing caps typed letter by letter, the screen flashes red on a shout, then a vertical blur snaps into a slow-motion reaction with the punchline and a skull as the beat drops. Reactions, debates, sports, streams.', opts=['words', 'hook', 'music'], fmt='9:16', tag='New', cats=['viral']),
     dict(id='story', name='Story', cmd=['story'], desc='Storytime: your clip in a floating card on a colour that shifts per chapter, receipts/screenshots slap on, typed captions. Stories with proof.', opts=['palette'], palettes=['royal', 'sunset', 'mint', 'mono'], fmt='9:16', tag='Storytime', cats=['story']),
     dict(id='creator', name='Creator', cmd=['creator'], desc='Energetic: hook title, outlined captions, white-box hero words beside you, yellow keywords, emoji. Fast opinions, explainers, Hinglish talk.', opts=['words', 'hook'], fmt='9:16', tag='Viral', cats=['viral']),
     dict(id='signature', name='Signature', cmd=['signature'], desc='Motivational: picture band, tall Anton captions, red words, full-screen red title cards on key words. Slow, reflective lines.', opts=['words'], fmt='9:16', tag='Motivational', cats=['cinematic', 'story']),
@@ -110,12 +110,12 @@ def run_job(jid, args, log, out=None, after=None, env=None):
         update(j, log)
     j['code'] = p.returncode
     if p.returncode == 0:
-        j.update(status='done', progress=100, stage='Done')
-        if after:
-            try:
-                j['result'] = after()
-            except Exception as e:
-                j.update(status='error', error=str(e))
+        try:
+            if after:
+                j['result'] = after()                      # before 'done': the page reads the result as soon as it sees that
+            j.update(status='done', progress=100, stage='Done')
+        except Exception as e:
+            j.update(status='error', error=str(e))
     else:
         tail = open(log, errors='ignore').read()[-1500:]
         err = next((l for l in reversed(tail.splitlines()) if 'reelfx:' in l or 'Error' in l), tail.splitlines()[-1] if tail else 'failed')
@@ -168,15 +168,19 @@ def common_args(o, inp, work):
     return a
 
 
+def best_clips(pid, ws, n=None):
+    from .. import clips
+    return clips.find(ws, input_file(pid)[0], os.path.join(project_dir(pid), 'plan', 'build', 'src.wav'), n=n)
+
+
 def plan_summary(pid, clips=False):
     d = project_dir(pid)
     edl_f, tl_f, ws_f = (os.path.join(d, 'plan', 'build', x) for x in ('edl.json', 'timeline.json', 'words_src.json'))
     edl = json.load(open(edl_f))
     ws = json.load(open(ws_f)) if os.path.exists(ws_f) else []
     best = []
-    if clips and ws and ws[-1]['t1'] > 75:          # a long video (not trimmed): its best 20-60 s clips, for shorts
-        from .. import brain
-        best = brain.best_clips(ws, ws[-1]['t1'])
+    if clips and ws and ws[-1]['t1'] > 75:          # a long video (not trimmed): its best clips, for shorts
+        best = best_clips(pid, ws)
     return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
                 timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:4000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
@@ -280,6 +284,9 @@ class H(BaseHTTPRequestHandler):
             if p.startswith('/api/job/'):
                 j = JOBS.get(p.rsplit('/', 1)[1])
                 return self.send_json(j or {'error': 'no such job'}, 200 if j else 404)
+            if p == '/api/music':                               # your tracks (~/.reelfx/music)
+                from .. import music
+                return self.send_json(dict(tracks=music.tracks(), default=music.default()))
             if p == '/api/settings':
                 from .. import ai_editor
                 return self.send_json(ai_editor.status())
@@ -329,6 +336,29 @@ class H(BaseHTTPRequestHandler):
                     json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                     return dict(meta, url=f'/files/{pid}/{sj["file"]}')
                 return self.send_json({'job': new_job('fetch', pid, ['fetch', url, '-o', d], after=got)})
+            if p == '/api/clips':                                   # the same video's best clips again, another number of them
+                o = self.body(); pid = o['id']
+                ws = json.load(open(os.path.join(project_dir(pid), 'plan', 'build', 'words_src.json')))
+                return self.send_json(dict(clips=best_clips(pid, ws, n=max(1, min(int(o.get('n') or 0) or 5, 30)) if o.get('n') else None)))
+            if p == '/api/music':                                   # raw body = a music file; it becomes the default track
+                from .. import music
+                name = music.safe_name(parse_qs(u.query).get('name', [''])[0])
+                left = int(self.headers.get('Content-Length') or 0)
+                os.makedirs(music.DIR, exist_ok=True)
+                part = os.path.join(music.DIR, f'.{uuid.uuid4().hex[:8]}{os.path.splitext(name)[1]}')
+                with open(part, 'wb') as f:
+                    while left > 0 and (chunk := self.rfile.read(min(1 << 20, left))):
+                        f.write(chunk); left -= len(chunk)
+                try:
+                    music.check(part)
+                except ValueError:
+                    os.remove(part); raise
+                os.replace(part, os.path.join(music.DIR, name)); music.use(name)
+                return self.send_json(dict(tracks=music.tracks(), default=music.default()))
+            if p == '/api/music/use':
+                from .. import music
+                music.use(str(self.body().get('name') or 'beat'))
+                return self.send_json(dict(tracks=music.tracks(), default=music.default()))
             if p == '/api/merge':                                   # several uploaded clips -> one new project with the joined video
                 o = self.body(); ids = o.get('ids') or []
                 if len(ids) < 2:
@@ -416,6 +446,11 @@ class H(BaseHTTPRequestHandler):
                     args += ['--card', o['card']]
                 if o.get('palette') and 'palette' in t['opts']:
                     args += ['--palette', o['palette']]
+                if o.get('music') and 'music' in t['opts']:
+                    from .. import music
+                    if o['music'] not in ['beat', 'none'] + music.tracks():
+                        return self.send_json({'error': 'No such track.'}, 400)
+                    args += ['--music', o['music']]
                 if o.get('words') or o.get('card') or o.get('hook') or os.path.exists(inp + '.fixes.json'):
                     args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
@@ -429,7 +464,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after,
                                                       env={'REELFX_RENDER_FPS': '15'} if o.get('preview') else None)})
             if p in ('/api/ai', '/api/claude'):                     # the AI editor: your prompt -> template, words, settings, effects
-                from .. import ai_editor, brain
+                from .. import ai_editor
                 o = self.body(); pid = o['id']
                 d = project_dir(pid)
                 edl_f = os.path.join(d, 'plan', 'build', 'edl.json')
@@ -438,7 +473,7 @@ class H(BaseHTTPRequestHandler):
                 edl = json.load(open(edl_f))
                 ws = json.load(open(os.path.join(d, 'plan', 'build', 'words_src.json')))
                 dur = ws[-1]['t1'] if ws else 0
-                clips = brain.best_clips(ws, dur) if dur > 75 else None
+                clips = best_clips(pid, ws) if dur > 75 else None
                 try:
                     s = ai_editor.suggest([dict(id=t['id'], name=t['name'], description=t['desc']) for t in TEMPLATES], ws, edl, dur, clips,
                                           prompt=o.get('prompt'), current=o.get('current'), history=o.get('history'))

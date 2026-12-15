@@ -7,7 +7,7 @@
   sfx / vfx   each moment maps to a sound / overlay by meaning, resolved against the asset library; when the
               library has nothing that fits, the cue says what to fetch (`reelfx assets fetch "<query>"`)
   look        which reelfx look/style suits the clip, and why
-  clips       on long videos: the best 20-60 s windows to cut as shorts
+  clips       on long videos: the best parts to cut as shorts (reelfx/clips.py)
 
 Rules come from the author's own editing (sfx-library README): rotate swooshes and never repeat one back to back,
 at most ONE cinematic boom per video, vine-boom only for deadpan punchlines, record-scratch for "wait, what?",
@@ -204,35 +204,6 @@ def analyze(words, dur, shots=None):
     return dict(hook=hook, heroes=heroes, moments=moments, sfx=sfx, vfx=vfx, look=look, words_per_sec=round(wps, 2))
 
 
-def best_clips(words, dur, n=3, lo=20, hi=60):
-    """Best self-contained windows on a long video: sentence aligned, scored by hook strength, energy and moments."""
-    S = sentences(words)
-    if not S:
-        return []
-    med = sorted(w.get('db', -30) for w in words)[len(words) // 2]
-    out = []
-    for i in range(len(S)):
-        for j in range(i, len(S)):
-            a, b = S[i][0]['t0'], S[j][-1]['t1']
-            if b - a > hi:
-                break
-            if b - a < lo:
-                continue
-            ws = [w for s in S[i:j + 1] for w in s]
-            hk = hook_score(S[i])[0]
-            energy = sum(score(w, med) for w in ws) / len(ws)
-            end = 2 if S[j][-1]['w'].rstrip()[-1:] in '.!?' else -2
-            out.append((hk * 2 + energy + end, a, b, ' '.join(w['w'].strip() for w in S[i])[:80]))
-    out.sort(key=lambda x: -x[0])
-    picks = []
-    for s, a, b, txt in out:
-        if all(b <= p['start'] or a >= p['end'] for p in picks):
-            picks.append(dict(start=round(max(a - 0.2, 0), 2), end=round(b + 0.3, 2), score=round(s, 1), opens_with=txt))
-        if len(picks) >= n:
-            break
-    return picks
-
-
 def resolve(edl, items=None):
     """Attach a library asset to every cue, or a fetch suggestion when nothing local fits."""
     from . import library
@@ -273,5 +244,5 @@ def report(edl, cuts=None, clips=None):
     L.append(f'LOOK  {edl["look"]["name"]}  - {edl["look"]["why"]}')
     if clips:
         L.append('BEST CLIPS')
-        L += [f'  --start {c["start"]} --end {c["end"]}  (score {c["score"]})  "{c["opens_with"]}"' for c in clips]
+        L += [f'  --start {c["start"]} --end {c["end"]}  (score {c["score"]}, {", ".join(c["why"])}; suits {c["template"]})  "{c["opens_with"]}"' for c in clips]
     return '\n'.join(L)

@@ -48,13 +48,13 @@ def smart_cues(r, a, work):
 
 
 def shorts(a, src_url=None):
-    """Transcribe once, pick the best clips (brain.best_clips), then edit each with the template as its own short."""
+    """Transcribe once, pick the best clips (reelfx/clips.py), then edit each with the template as its own short."""
     import json, subprocess
-    from . import brain, prep
+    from . import clips as picker, prep
     from .app.server import BY_ID
     from .util import SELF, probe
-    if a.template not in BY_ID:
-        sys.exit(f'reelfx shorts: unknown template {a.template!r}. Pick one of: {", ".join(BY_ID)}')
+    if a.template != 'auto' and a.template not in BY_ID:
+        sys.exit(f'reelfx shorts: unknown template {a.template!r}. Pick one of: auto, {", ".join(BY_ID)}')
     src = os.path.abspath(a.input)
     base = os.path.splitext(src)[0]
     dur = probe(src)['dur']
@@ -62,23 +62,23 @@ def shorts(a, src_url=None):
     ws = json.load(open(f'{base}.reelfx/plan/build/words_src.json'))
     if not ws:
         sys.exit('reelfx shorts: no speech found in the video')
-    clips = brain.best_clips(ws, ws[-1]['t1'], n=a.count) if dur > 75 else []
+    clips = picker.find(ws, src, f'{base}.reelfx/plan/build/src.wav', n=a.count) if dur > 75 else []
     if not clips:                                # short already, or no 20-60 s window: the whole video is the short
-        clips = [dict(start=0.0, end=round(dur, 2), opens_with=' '.join(w['w'].strip() for w in ws[:14]))]
+        clips = [dict(start=0.0, end=round(dur, 2), opens_with=' '.join(w['w'].strip() for w in ws[:14]), why=['short already'], template='float')]
     print('BEST CLIPS')
     for k, c in enumerate(clips, 1):
-        print(f'  {k}. {c["start"]:7.1f}-{c["end"]:.1f} s ({c["end"] - c["start"]:.0f} s)  "{c["opens_with"]}"')
+        print(f'  {k}. {c["start"]:7.1f}-{c["end"]:.1f} s ({c["end"] - c["start"]:.0f} s)  "{c["opens_with"]}"  [{", ".join(c["why"])}; suits {c["template"]}]')
     if a.list:
         return
-    t = BY_ID[a.template]
     outdir = os.path.abspath(a.output_dir or ('.' if src_url else os.path.dirname(src)))
     os.makedirs(outdir, exist_ok=True)
     done = []
     for k, c in enumerate(clips, 1):
-        out = os.path.join(outdir, f'{os.path.basename(base)}.short{k}.{a.template}.mp4')
+        t = BY_ID[c['template'] if a.template == 'auto' else a.template]
+        out = os.path.join(outdir, f'{os.path.basename(base)}.short{k}.{t["id"]}.mp4')
         log(f'short {k}/{len(clips)}: {c["start"]:.1f}-{c["end"]:.1f} s with {t["name"]}')
         cmd = SELF + t['cmd'] + [src, '--start', str(c['start']), '--end', str(c['end']), '--format', a.format,
-                                 '--work', f'{base}.reelfx/short{k}_{a.template}', '-o', out] + (['--draft'] if a.draft else [])
+                                 '--work', f'{base}.reelfx/short{k}_{t["id"]}', '-o', out] + (['--draft'] if a.draft else [])
         if subprocess.run(cmd).returncode != 0:
             sys.exit(f'reelfx shorts: short {k} failed (see above)')
         done.append(out)
@@ -194,7 +194,7 @@ def main(argv=None):
     ph.add_argument('--words', help='key words that glow in their own colour, comma-separated (default: picked by the editor brain)')
     ph.add_argument('--hook', help='narrator line typed at the top at the start, e.g. "who is the goat?"')
     ph.add_argument('--punch', help='punchline at the end, e.g. "Dhoni won?" (default: the strongest word)')
-    ph.add_argument('--music', help='your own track (its drop is lined up with the ending), or none (default: a plain beat from the bundled CC0 sounds)')
+    ph.add_argument('--music', help='a music file or one of your tracks (its drop is lined up with the ending), beat (plain built-in beat) or none; default: what `reelfx music` says')
     ph.add_argument('--handle', help='your name, typed small near the bottom')
     ph.add_argument('--no-captions', action='store_true')
 
@@ -249,12 +249,15 @@ def main(argv=None):
     fe.add_argument('url'); fe.add_argument('-o', '--output-dir', help='folder to download into (default: ~/.reelfx/downloads/<link>/, reused next time)')
     sh = sub.add_parser('shorts', help='a link or long video -> its best clips (hook, complete thought), each edited with a template as its own short')
     sh.add_argument('input', help='video file or http(s) link')
-    sh.add_argument('--template', default='float', help='template for every short (default float, the fast one); see the app or MCP templates()')
-    sh.add_argument('--count', type=int, default=3, help='how many shorts (default 3)')
+    sh.add_argument('--template', default='auto', help='template for every short, or auto (default): a fast one that suits each clip')
+    sh.add_argument('--count', type=int, help='how many shorts (default: by length, 5 for 10 minutes, 12 for an hour)')
     sh.add_argument('--format', default='9:16', choices=['9:16', '16:9', '4:5'], help='9:16 (default; a 16:9 source follows the speaker)')
     sh.add_argument('--draft', action='store_true', help='fast draft-quality renders')
     sh.add_argument('--list', action='store_true', help='only list the best clips, render nothing')
     sh.add_argument('-o', '--output-dir', help='where the shorts go (default: next to the video; for a link, this folder)')
+
+    mu = sub.add_parser('music', help='your music for templates with a beat: list, add FILE, use NAME (or beat / none)')
+    mu.add_argument('action', nargs='?', choices=['list', 'add', 'use'], default='list'); mu.add_argument('name', nargs='?')
 
     d = sub.add_parser('doctor', help='check ffmpeg, node, whisper, model, HyperFrames')
     d.add_argument('--fix', action='store_true', help='download a Whisper model if none is found')
@@ -277,6 +280,16 @@ def main(argv=None):
         if a.cmd == 'assets' and a.action in ('search', 'fetch') and not a.query:
             sys.exit(f'reelfx assets {a.action} "QUERY"')
         library.cmd(a); return
+    if a.cmd == 'music':
+        from . import music
+        if a.action != 'list' and not a.name:
+            sys.exit(f'reelfx music {a.action} {"FILE" if a.action == "add" else "NAME"}')
+        try:
+            if a.action != 'list':
+                (music.add if a.action == 'add' else music.use)(a.name)
+        except ValueError as e:
+            sys.exit(f'reelfx music: {e}')
+        print('\n'.join(f'{"*" if t == music.default() else " "} {t}' for t in ['beat', 'none'] + music.tracks())); return
     if a.cmd == 'merge':
         from . import merge
         out = os.path.abspath(a.output or os.path.splitext(a.inputs[0])[0] + '.merged.mp4')
@@ -334,14 +347,20 @@ def main(argv=None):
 
     from . import prep, project
     if look == 'plan':
+        import json
         a.smart = True
         from .util import probe
         span = (a.end or probe(a.input)['dur']) - (a.start or 0)
         r = prep.prepare(a.input, work, a.format if a.format != 'source' else '9:16', cut=not a.no_cut, cut_person=False,
                          start=a.start, end=a.end, smart=True, light=span > 75)      # long (shorts get trimmed): transcript only, no face scan
         edl = make_edl(r)
-        from . import brain
-        clips = brain.best_clips(r['src_words'], r['dur']) if r['src_words'] and r['src_words'][-1]['t1'] > 90 else None
+        from . import brain, clips as picker
+        ws = json.load(open(f'{work}/build/words_src.json')) if r['src_words'] else []
+        clips = None
+        if ws and ws[-1]['t1'] > 75:                 # (times in the whole video, also when --start was given)
+            off = a.start or 0
+            clips = [dict(c, start=round(c['start'] + off, 2), end=round(c['end'] + off, 2))
+                     for c in picker.find(ws, None if off else a.input, f'{work}/build/src.wav')]
         print(brain.report(edl, r['cuts'], clips))
         print(f'\nplan -> {work}/build/edl.json  (edit it, then: reelfx edit IN.mp4 --style {edl["look"]["name"]} --smart)')
         return

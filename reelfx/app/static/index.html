@@ -111,7 +111,8 @@
   .best .bhead { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
   .best .bhead b { font-size:13px; font-weight:650; white-space:nowrap; } .best .bhead small { color:var(--faint); font-size:12px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
   .best .bhead select { width:auto; height:28px; font-size:12.5px; }
-  .bcards { display:grid; grid-template-columns:repeat(auto-fit, minmax(200px, 1fr)); gap:8px; }
+  .bcards { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(212px, 1fr); gap:8px; overflow-x:auto; padding-bottom:4px; }
+  .bc .why { color:var(--faint); font-size:11.5px; }
   .bc { border:1px solid var(--line); border-radius:10px; padding:9px 11px; background:var(--surface); display:flex; flex-direction:column; gap:6px; min-width:0; }
   .bc.cur { border-color:#fafafa; }
   .bc label { display:flex; align-items:center; gap:7px; font-size:12.5px; cursor:pointer; } .bc label input { accent-color:#fafafa; }
@@ -376,7 +377,7 @@
         <div class="link" id="linkBox">
           <div class="or">or paste a link</div>
           <form onsubmit="fetchLink(event)"><input type="text" id="linkIn" inputmode="url" autocomplete="off" spellcheck="false" placeholder="YouTube, podcast, talk or interview link"><button class="btn primary" id="linkBtn">Get shorts</button></form>
-          <div class="muted">Downloads it here, then finds the 3 best clips to make shorts. Only use your own videos or videos you have permission to clip.</div>
+          <div class="muted">Downloads it here, then finds the best clips to make shorts. Only use your own videos or videos you have permission to clip.</div>
         </div>
         <div class="trust"><span>Runs on your computer</span><span>·</span><span>Nothing uploaded</span><span>·</span><span>No watermark</span></div>
       </div>
@@ -388,8 +389,9 @@
         <div class="stageBar"><button class="btn sm" id="playBtn" onclick="togglePlay()">Play</button><button class="btn ghost sm" id="szBtn" onclick="toggleSZ()" title="Where Reels, TikTok and Shorts cover your video with their buttons and text">Safe zones</button><span class="meta" id="meta"></span>
           <a class="btn sm" id="dl" download style="display:none">Download MP4</a></div>
         <div class="best" id="best" style="display:none">
-          <div class="bhead"><b>Best clips</b><small>Strong first line, one complete thought. Tick the ones you want.</small><span class="sp"></span>
-            <select id="bestTpl" title="Template for the shorts" onchange="selectTpl(this.value)"></select><button class="btn primary sm" id="bestBtn" onclick="exportShorts()">Export shorts</button></div>
+          <div class="bhead"><b>Best clips</b><small id="bestSub">Tick the ones you want.</small><span class="sp"></span>
+            <select id="bestN" title="How many clips to find" onchange="moreClips()"><option value="">Auto</option><option>3</option><option>5</option><option>10</option><option>15</option><option>20</option></select>
+            <select id="bestTpl" title="Template for the shorts" onchange="if(this.value!=='auto')selectTpl(this.value);else renderBest()"></select><button class="btn primary sm" id="bestBtn" onclick="exportShorts()">Export shorts</button></div>
           <div class="bcards" id="bestCards"></div>
         </div>
         <div class="pvstrip" id="pvStrip"></div>
@@ -420,6 +422,8 @@
       <div class="field" id="optHook" style="display:none"><span>Hook title</span><input type="text" id="hook" placeholder="CREATIVE MIND VS SMART MIND"></div>
       <div class="field" id="optCard" style="display:none"><span>Story-sticker question</span><input type="text" id="card" placeholder="Which monitor do you suggest?"></div>
       <div class="field" id="optPalette" style="display:none"><span>Background colours</span><select id="palette"><option value="">Auto</option><option>royal</option><option>sunset</option><option>mint</option><option>mono</option></select></div>
+      <div class="field" id="optMusic" style="display:none"><span>Music</span><div style="display:flex;gap:8px"><select id="music" onchange="useMusic()" style="flex:1;min-width:0"></select><button class="btn" onclick="$('musicPick').click()">Add track</button></div>
+        <div class="muted">The drop is lined up with the ending. Post only with music you may use, or add it inside Instagram or YouTube.</div><input type="file" id="musicPick" accept="audio/*" hidden></div>
       <div class="field"><span>Colour grade</span><select id="grade"><option value="auto">Template default</option><option>cinematic</option><option>clean</option><option>warm</option><option>moody</option><option>film</option><option value="none">None</option></select></div>
 
       <div class="toggles">
@@ -529,8 +533,8 @@ async function loadTemplates() {
   $('gridPro').innerHTML = S.templates.filter(t => t.speed !== 'fast').map(card).join('');
   document.querySelectorAll('.tcard').forEach(c => { const v = c.querySelector('video'); if (!v) return;
     c.onmouseenter = () => v.play().catch(() => {}); c.onmouseleave = () => v.pause(); });
-  $('bestTpl').innerHTML = S.templates.map(t => `<option value="${t.id}">${esc(t.name)}${t.speed === 'fast' ? ' · fast' : ''}</option>`).join('');
-  $('bestTpl').value = S.tpl ? S.tpl.id : 'float';
+  $('bestTpl').innerHTML = '<option value="auto">Best for each clip</option>' + S.templates.map(t => `<option value="${t.id}">${esc(t.name)}${t.speed === 'fast' ? ' · fast' : ''}</option>`).join('');
+  $('bestTpl').value = 'auto';
   renderCats();
 }
 function renderCats() {
@@ -545,9 +549,10 @@ function selectTpl(id) {
   $('optWords').style.display = S.tpl.opts.includes('words') ? '' : 'none';
   $('optHook').style.display = S.tpl.opts.includes('hook') ? '' : 'none';
   $('optCard').style.display = S.tpl.opts.includes('card') ? '' : 'none';
+  $('optMusic').style.display = S.tpl.opts.includes('music') ? '' : 'none';
   $('optPalette').style.display = S.tpl.opts.includes('palette') ? '' : 'none';
   if (S.tpl.palettes) $('palette').innerHTML = '<option value="">Auto</option>' + S.tpl.palettes.map(p => `<option>${p}</option>`).join('');
-  setFormat(S.tpl.fmt); if ($('bestTpl').value !== id) $('bestTpl').value = id; refresh();
+  setFormat(S.tpl.fmt); if (!S.autoTpl && $('bestTpl').value !== id) $('bestTpl').value = id; refresh();
 }
 function setFormat(v) { S.format = v; document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); fitFrame(); }
 function fitFrame() {                                    // the preview frame takes the export shape, cropped the same way
@@ -926,17 +931,23 @@ S.best = [];
 function inClip(c) { return S.timed.filter(x => x.t0 >= c.start - 0.05 && x.t1 <= c.end + 0.05); }
 function clipWords(c) { const said = new Set(inClip(c).map(x => norm(x.w))); return S.words.filter(w => said.has(norm(w))); }
 function clipSegs(c) { return S.segs.filter(g => g.t1 > c.start && g.t0 < c.end).map(({label, ...g}) => ({...g, t0:Math.max(g.t0, c.start), t1:Math.min(g.t1, c.end)})); }
+async function moreClips() {
+  try { const r = await api('/api/clips', { id:S.project.id, n:+$('bestN').value || null }); setBest(r.clips); } catch (e) { setStage('⚠ ' + e.message, 0); }
+}
+function setBest(list) { S.best = (list || []).map((c, k) => ({...c, on:k < 5})); renderBest(); }      // a long list: the first five are ticked, tick more if you want
+const tplName = (id) => (S.templates.find(t => t.id === id) || { name:id }).name;
 function renderBest() {
   const on = S.best.length > 0, was = $('best').style.display !== 'none'; $('best').style.display = on ? '' : 'none';
   if (on !== was) setTimeout(() => { fitFrame(); if ($('hfp').style.display === 'block') fitPlayer(); }, 30);   // the player shares the height
   if (!on) return;
   const n = S.best.filter(c => c.on).length, cur = [+$('start').value, +$('end').value];
+  $('bestSub').textContent = `${S.best.length} found, ${n} ticked`;
   $('bestBtn').textContent = n ? `Export ${n} short${n > 1 ? 's' : ''}` : 'Export shorts'; $('bestBtn').disabled = !n || !!S.job;
   $('bestCards').innerHTML = S.best.map((c, k) => {
     const st = c.status === 'done' ? `<button class="btn sm" onclick="watchShort(${k})">▶ Watch</button><a class="btn sm" href="${c.video}" download>Download</a>`
       : c.status ? `<span class="st ${c.status === 'error' ? 'err' : ''}">${esc(c.status === 'error' ? '⚠ ' + (c.err || 'failed') : c.status)}</span>` : '';
     return `<div class="bc ${cur[0] === c.start && cur[1] === c.end ? 'cur' : ''}"><label><input type="checkbox" ${c.on ? 'checked' : ''} onchange="S.best[${k}].on=this.checked;renderBest()"> <b>Clip ${k + 1}</b>
-      <span>${fmtT(c.start)}–${fmtT(c.end)} · ${Math.round(c.end - c.start)} s</span></label><p>“${esc(c.opens_with)}…”</p>
+      <span>${fmtT(c.start)}–${fmtT(c.end)} · ${Math.round(c.end - c.start)} s</span></label><p>“${esc(c.opens_with)}…”</p><div class="why">${esc((c.why || []).join(' · '))}${$('bestTpl').value === 'auto' ? ' · ' + esc(tplName(c.template)) : ''}</div>
       <div class="ba"><button class="btn ghost sm" onclick="useClip(${k})">Edit this clip</button>${st}</div></div>`; }).join('');
 }
 function useClip(k) {
@@ -947,14 +958,17 @@ function useClip(k) {
 function watchShort(k) { const v = S.best[k].video; $('outVid').src = v + '?t=' + Date.now(); $('dl').href = v; $('vtOut').style.display = ''; showVid('out'); }
 async function exportShorts() {
   const ks = S.best.map((c, k) => k).filter(k => S.best[k].on); if (!ks.length || S.job) return;
-  if (!S.tpl || S.tpl.id !== $('bestTpl').value) selectTpl($('bestTpl').value);
+  const auto = $('bestTpl').value === 'auto';
+  if (!auto && (!S.tpl || S.tpl.id !== $('bestTpl').value)) selectTpl($('bestTpl').value);
+  if (!S.tpl) { S.autoTpl = true; selectTpl('float'); S.autoTpl = false; }
   if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
   ks.forEach(k => Object.assign(S.best[k], { status:'Waiting…', video:null })); renderBest();
   let ok = 0;
   for (const [i, k] of ks.entries()) {
     const c = S.best[k]; c.status = 'Rendering…'; renderBest();
     try {
-      const { job } = await api('/api/render', { ...exportBody(), start:c.start, end:c.end, clip:k + 1, words:clipWords(c), segments:clipSegs(c) });
+      const { job } = await api('/api/render', { ...exportBody(), start:c.start, end:c.end, clip:k + 1, words:clipWords(c), segments:clipSegs(c),
+        ...(auto ? { template:c.template, hook:null, card:null, palette:null } : {}) });
       const res = await watchP(job, `Short ${i + 1} of ${ks.length} · `);
       Object.assign(c, { status:'done', video:res.video }); ok++;
     } catch (e) {
@@ -974,7 +988,7 @@ async function analyze(done) {
     const { job } = await api('/api/analyze', { id:S.project.id, ...trim() });
     watch(job, (res) => {
       S.analyzed = true; S.timed = res.timed || []; $('trBox').style.display = '';
-      if (!$('start').value && !$('end').value) { S.best = (res.clips || []).map(c => ({...c, on:true})); renderBest(); }
+      if (!$('start').value && !$('end').value) { $('bestN').value = ''; setBest(res.clips); }
       $('transcript').innerHTML = res.words.map((w, i) => `<span data-i="${i}" title="Click: hero word · Double-click: fix the spelling">${w.replace(/</g, '&lt;')}</span>`).join(' ');
       document.querySelectorAll('#transcript span').forEach(s => {      // click: hero word; double-click: fix it (the click waits so a double-click doesn't toggle twice)
         s.onclick = () => { if (s.querySelector('input')) return; clearTimeout(s._t); s._t = setTimeout(() => toggleWord(s.textContent), 220); };
@@ -983,7 +997,7 @@ async function analyze(done) {
       if (!S.words.length && e.heroes) S.words = [...new Set(e.heroes.map(h => h.word))].slice(0, 4);
       renderChips(); drawTl();
       $('brainHint').innerHTML = `Suggested: <b style="color:var(--text)">${e.look.name}</b>. ${e.look.why}.`;
-      if (!S.tpl && e.look) selectTpl(e.look.name === 'cinematic' ? 'cinematic' : e.look.name);
+      if (!S.tpl && e.look) { S.autoTpl = true; selectTpl(e.look.name); S.autoTpl = false; }      // (the shorts stay on "best for each clip")
       setStage(S.best.length ? `Found the ${S.best.length} best clips. Pick a template, then Export shorts (or Edit this clip).`
         : S.mode === 'ai' ? 'Analyzed. Tell the AI what you want.' : 'Analyzed. Pick a template, then Export.', 0); refresh();
       if (done) done();
@@ -1041,9 +1055,17 @@ document.querySelectorAll('#ideas button').forEach(b => b.onclick = () => sendPr
 function exportBody() {
   return { id:S.project.id, template:S.tpl.id, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
-    hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null,
+    hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null, music:$('music').value || null,
     captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
 }
+// ---- your music (templates with a beat): kept on this computer, the last one you pick stays the default
+function showMusic(m) { const nice = (t) => t.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
+  $('music').innerHTML = '<option value="beat">Plain beat (built in)</option>' + m.tracks.map(t => `<option value="${esc(t)}">${esc(nice(t))}</option>`).join('') + '<option value="none">No music</option>'; $('music').value = m.default; }
+async function loadMusic() { try { showMusic(await api('/api/music')); } catch (e) {} }
+async function useMusic() { try { await api('/api/music/use', { name:$('music').value }); } catch (e) { setStage('⚠ ' + e.message, 0); } }
+$('musicPick').onchange = async (e) => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; setStage('Adding ' + f.name + '…', 10);
+  const r = await fetch('/api/music?name=' + encodeURIComponent(f.name), { method:'POST', body:f }); const j = await r.json().catch(() => ({ error:'bad response' }));
+  if (!r.ok) return setStage('⚠ ' + j.error, 0); showMusic(j); setStage('Track added.', 0); };
 async function exportVideo() {
   if (!S.project || !S.tpl) return;
   if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
@@ -1103,7 +1125,7 @@ async function saveConnect() {
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => { document.body.dataset.view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.v === 'stage') setTimeout(drawTl, 30); });
 window.addEventListener('resize', () => drawTl());
-setMode(S.mode); loadTemplates(); loadSettings(); renderFx(); renderSegs(); drawTl();
+setMode(S.mode); loadTemplates(); loadSettings(); loadMusic(); renderFx(); renderSegs(); drawTl();
 </script>
 </body>
 </html>
