@@ -112,8 +112,39 @@ def stop(j):
         pass
 
 
-def run_job(jid, args, log, out=None, after=None, env=None):
+def sweep(work, since):
+    """After a cancelled job: remove what it was writing. A half-written video or sound would look finished to the next build."""
+    for d, _, files in os.walk(work):
+        for f in files:
+            p = os.path.join(d, f)
+            try:
+                if os.path.getmtime(p) >= since:
+                    os.remove(p)
+            except OSError:
+                pass
+
+
+WORKING = {}                                               # work folder -> its lock: one job at a time writes there
+
+
+def run_job(jid, args, log, out=None, after=None, env=None, work=None, before=None):
     j = JOBS[jid]
+    lock = WORKING.setdefault(work, threading.Lock()) if work else threading.Lock()
+    with lock:                                             # (another tab, or the live preview, may be building in this folder)
+        if j.get('cancelled'):
+            return
+        since = time.time() - 1
+        try:
+            if before:
+                before()
+        except Exception as e:
+            j.update(status='error', error=str(e)); return
+        _run(j, args, log, after, env)
+        if j.get('cancelled') and work:
+            sweep(work, since)
+
+
+def _run(j, args, log, after, env):
     with open(log, 'w') as lf:
         p = subprocess.Popen(SELF + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})),
                              start_new_session=os.name != 'nt')
@@ -162,11 +193,11 @@ def update(j, log):
     j['tail'] = txt[-600:]
 
 
-def new_job(kind, pid, args, out=None, after=None, env=None):
+def new_job(kind, pid, args, out=None, after=None, env=None, work=None, before=None):
     jid = uuid.uuid4().hex[:12]
     log = os.path.join(project_dir(pid), f'job_{jid}.log')
     JOBS[jid] = dict(id=jid, kind=kind, project=pid, status='running', progress=2, stage='Starting', out=out)
-    threading.Thread(target=run_job, args=(jid, args, log, out, after, env), daemon=True).start()
+    threading.Thread(target=run_job, args=(jid, args, log, out, after, env, work, before), daemon=True).start()
     return jid
 
 
@@ -375,7 +406,7 @@ class H(BaseHTTPRequestHandler):
                 json.dump({'start': float(o['start']) if o.get('start') not in (None, '') else 0.0},
                           open(os.path.join(project_dir(pid), 'plan', 'trim.json'), 'w'))
                 whole = o.get('start') in (None, '') and o.get('end') in (None, '')
-                return self.send_json({'job': new_job('analyze', pid, args, after=lambda: plan_summary(pid, clips=whole))})
+                return self.send_json({'job': new_job('analyze', pid, args, work=os.path.join(project_dir(pid), 'plan'), after=lambda: plan_summary(pid, clips=whole))})
             if p == '/api/word':                                    # fix a word whisper misheard; every template's captions use it
                 o = self.body(); pid = o['id']
                 w = re.sub(r'\s+', ' ', str(o.get('w') or '')).strip()
@@ -435,18 +466,19 @@ class H(BaseHTTPRequestHandler):
                 if o.get('palette') and 'palette' in t['opts']:
                     args += ['--palette', o['palette']]
                 from .. import project
-                project.made_from(work, [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')])
+                what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')]
+                own = dict(work=work, before=lambda: project.made_from(work, what))
                 if o.get('words') or o.get('card') or o.get('hook') or os.path.exists(inp + '.fixes.json'):
                     args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
                 if live:
                     wrel = os.path.relpath(work, project_dir(pid)).replace(os.sep, '/')
-                    return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'},
+                    return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'}, **own,
                                                           after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?live=1&v={int(time.time() * 1000)}', live=True))})
                 def after(work=work):
                     snaps = sorted(f for f in os.listdir(os.path.join(work, 'snapshots')) if f.endswith('.png')) if os.path.isdir(os.path.join(work, 'snapshots')) else []
                     return dict(video=f'/files/{pid}/{rel}', preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])
-                return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after,
+                return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after, **own,
                                                       env={'REELFX_RENDER_FPS': '15'} if o.get('preview') else None)})
             if p in ('/api/ai', '/api/claude'):                     # the AI editor: your prompt -> template, words, settings, effects
                 from .. import ai_editor, brain
