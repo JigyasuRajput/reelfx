@@ -99,17 +99,36 @@ def input_file(pid):
     return os.path.join(d, meta['file']), meta
 
 
+def stop(j):
+    """End a job with everything it started (ffmpeg, the renderer), not just the first process."""
+    pid = j.get('pid')
+    if not pid:
+        return                                             # not started yet: run_job sees 'cancelled' and stops it
+    try:
+        if os.name == 'nt':
+            subprocess.run(['taskkill', '/PID', str(pid), '/T', '/F'], capture_output=True)
+        else:
+            os.killpg(pid, 15)                             # the job leads its own process group
+    except OSError:
+        pass
+
+
 def run_job(jid, args, log, out=None, after=None, env=None):
     j = JOBS[jid]
     with open(log, 'w') as lf:
-        p = subprocess.Popen(SELF + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})))
+        p = subprocess.Popen(SELF + args, stdout=lf, stderr=subprocess.STDOUT, cwd=ROOT, env=dict(os.environ, **(env or {})),
+                             start_new_session=os.name != 'nt')
         j['pid'] = p.pid
+        if j.get('cancelled'):
+            stop(j)
         while p.poll() is None:
             time.sleep(0.6)
             update(j, log)
         update(j, log)
     j['code'] = p.returncode
-    if p.returncode == 0:
+    if j.get('cancelled'):
+        j.update(status='error', error='Cancelled')
+    elif p.returncode == 0:
         try:
             if after:
                 j['result'] = after()                      # before 'done': the page reads the result as soon as it sees that
@@ -130,7 +149,7 @@ def update(j, log):
     for key, label, pct in STAGES:
         if key in txt and pct >= j.get('progress', 0):
             j['progress'], j['stage'] = pct, label
-    if j.get('stage') == 'Listening to your voice':   # a long video: whisper's own percentage
+    if (j.get('stage') or '').startswith('Listening to your voice'):   # a long video: whisper's own percentage
         heard = re.findall(r'progress =\s*(\d+)%', txt[max(txt.rfind('-np -pp'), 0):])
         if heard:
             j['stage'] = f'Listening to your voice · {heard[-1]}%'
@@ -182,7 +201,7 @@ def plan_summary(pid, clips=False):
     if clips and ws and ws[-1]['t1'] > 75:          # a long video (not trimmed): its best clips, for shorts
         best = best_clips(pid, ws)
     return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
-                timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:4000],
+                timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:60000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
 
 
@@ -451,6 +470,8 @@ class H(BaseHTTPRequestHandler):
                     if o['music'] not in ['beat', 'none'] + music.tracks():
                         return self.send_json({'error': 'No such track.'}, 400)
                     args += ['--music', o['music']]
+                from .. import project
+                project.made_from(work, [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')])
                 if o.get('words') or o.get('card') or o.get('hook') or os.path.exists(inp + '.fixes.json'):
                     args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
@@ -490,11 +511,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(ai_editor.status())
             if p.startswith('/api/job/') and p.endswith('/cancel'):
                 j = JOBS.get(p.split('/')[3])
-                if j and j.get('pid') and j['status'] == 'running':
-                    try:
-                        os.kill(j['pid'], 15)
-                    except Exception:
-                        pass
+                if j and j['status'] == 'running':
+                    j['cancelled'] = True
+                    stop(j)
                     j.update(status='error', error='Cancelled')
                 return self.send_json(j or {})
             return self.send_json({'error': 'not found'}, 404)
@@ -513,3 +532,7 @@ def main(port=8765, open_browser=True):
         srv.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        for j in JOBS.values():                            # jobs run in their own process groups: end them with the app
+            if j['status'] == 'running':
+                stop(j)

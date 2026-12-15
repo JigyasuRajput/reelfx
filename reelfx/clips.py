@@ -80,7 +80,7 @@ def suits(c, wps):
 def find(words, src=None, wav=None, n=None, lo=8, hi=60):
     """-> [dict(start, end, score, opens_with, why, template)], best first. words: the whole video's transcript, source seconds."""
     from .brain import sentences, hook_score
-    S = sentences(words)
+    S = sentences(words, most=20)                          # (talk with no full stops is split at its pauses)
     if not S:
         return []
     total = words[-1]['t1']

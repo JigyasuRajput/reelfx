@@ -50,7 +50,7 @@ def smart_cues(r, a, work):
 def shorts(a, src_url=None):
     """Transcribe once, pick the best clips (reelfx/clips.py), then edit each with the template as its own short."""
     import json, subprocess
-    from . import clips as picker, prep
+    from . import clips as picker, prep, project
     from .app.server import BY_ID
     from .util import SELF, probe
     if a.template != 'auto' and a.template not in BY_ID:
@@ -63,7 +63,9 @@ def shorts(a, src_url=None):
     if not ws:
         sys.exit('reelfx shorts: no speech found in the video')
     clips = picker.find(ws, src, f'{base}.reelfx/plan/build/src.wav', n=a.count) if dur > 75 else []
-    if not clips:                                # short already, or no 20-60 s window: the whole video is the short
+    if not clips and dur > 75:
+        sys.exit('reelfx shorts: no good clip found in this video. Choose one yourself: reelfx float VIDEO --start 62 --end 104')
+    if not clips:                                # short already: the whole video is the short
         clips = [dict(start=0.0, end=round(dur, 2), opens_with=' '.join(w['w'].strip() for w in ws[:14]), why=['short already'], template='float')]
     print('BEST CLIPS')
     for k, c in enumerate(clips, 1):
@@ -79,6 +81,7 @@ def shorts(a, src_url=None):
         log(f'short {k}/{len(clips)}: {c["start"]:.1f}-{c["end"]:.1f} s with {t["name"]}')
         cmd = SELF + t['cmd'] + [src, '--start', str(c['start']), '--end', str(c['end']), '--format', a.format,
                                  '--work', f'{base}.reelfx/short{k}_{t["id"]}', '-o', out] + (['--draft'] if a.draft else [])
+        project.made_from(f'{base}.reelfx/short{k}_{t["id"]}', [src, os.path.getmtime(src), c['start'], c['end'], a.format])
         if subprocess.run(cmd).returncode != 0:
             sys.exit(f'reelfx shorts: short {k} failed (see above)')
         done.append(out)
