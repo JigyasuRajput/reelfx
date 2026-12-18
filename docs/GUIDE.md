@@ -50,6 +50,19 @@ The effects:
 - **Motion and look:** punch zoom, shake, black-and-white
 - **Title:** your own text
 
+**Shaders tab:** a look painted on you, on your background or on the whole picture, for a part of the timeline.
+
+| Shader | What it does | Paints | Colours |
+|---|---|---|---|
+| **Outline Echo** | striped lines spread out from your body over the background | background | lime, white, orange, violet, sky |
+| **Pop Halftone** | black ink dots like a pop-art print, on a flat colour that changes as you talk | you, background or everything | mix, blue, orange, yellow, green, pink |
+| **Thermal** | heat-camera colours with a glow round you | you, background or everything | heat, ice, acid |
+| **Silver** | you turn to polished metal, with light sliding over it | you or everything | silver, gold, rose, steel |
+| **Paper Cutout** | a photo cut out of paper: torn white edge, shadow, moving like stop motion; on everything, the room becomes a crumpled sheet | you, background or everything | cream, kraft, blue, red, green |
+| **Galaxy** | deep space inside you: nebula clouds and twinkling stars drift through, with a glow round you | you, background or everything | cosmic, blue, ember, aurora |
+
+They are loud: 2 to 3 seconds on a hook or a strong word works best (20 seconds is the most for one). In `edits.json`: `{"type": "halftone", "on": "person", "color": "blue", "t0": 2, "t1": 4.5}`.
+
 **Sounds and VFX tabs:** browse your own sound and overlay library (every folder you added with `reelfx library add`), listen or watch, then click to add one at the playhead or drag it onto the timeline.
 
 These run on the **Captions & Effects** template: your full video, no cuts unless you switch them on. From the terminal: `reelfx custom clip.mp4 --captions-style neon` or `--edits edits.json`.

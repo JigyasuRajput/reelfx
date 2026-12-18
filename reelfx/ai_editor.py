@@ -25,8 +25,11 @@ PROVIDERS = {   # id -> (name, default model, needs a key)
 }
 TEXT_STYLES = ['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'boxed', 'highlight', 'pop', 'bounce']
 OVERLAYS = ['light leak', 'confetti', 'glitch', 'speed lines']
-EFFECTS = ['text', 'title', 'overlay', 'zoom', 'shake', 'bw', 'focus', 'bgcolor']
+EFFECTS = ['text', 'title', 'overlay', 'zoom', 'shake', 'bw', 'focus', 'bgcolor', 'outline', 'halftone', 'thermal', 'silver', 'paper', 'galaxy']
 
+SHADER_COLORS = {'outline': ['lime', 'white', 'orange', 'violet', 'sky'], 'halftone': ['mix', 'blue', 'orange', 'yellow', 'green', 'pink'],
+                 'thermal': ['heat', 'ice', 'acid'], 'silver': ['silver', 'gold', 'rose', 'steel'],
+                 'paper': ['cream', 'kraft', 'blue', 'red', 'green'], 'galaxy': ['cosmic', 'blue', 'ember', 'aurora']}                      # the same names as COLORS in shaders.py (which needs numpy)
 ICON_NAMES = ['people', 'person', 'money', 'chart', 'clock', 'video', 'camera', 'plane', 'phone', 'laptop', 'code', 'spark', 'bulb', 'heart', 'star',
               'fire', 'globe', 'calendar', 'check', 'lock', 'chat', 'book', 'music', 'tool']      # the same names as ICONS in looks/room.py
 
@@ -64,8 +67,10 @@ SCHEMA = {
                 'style': {'type': ['string', 'null'], 'description': 'for type text: ' + ' | '.join(TEXT_STYLES)},
                 'query': {'type': ['string', 'null'], 'description': 'for type overlay: ' + ' | '.join(OVERLAYS)},
                 'text': {'type': ['string', 'null'], 'description': 'for type title: the title text'},
+                'on': {'type': ['string', 'null'], 'description': 'for halftone, thermal, paper and galaxy: person | background | all (the whole picture); for silver: person | all; else null'},
+                'color': {'type': ['string', 'null'], 'description': 'for a shader, or null for its default. ' + '; '.join(f'{k}: {" | ".join(v)}' for k, v in SHADER_COLORS.items())},
             },
-            'required': ['type', 't0', 't1', 'style', 'query', 'text'], 'additionalProperties': False}},
+            'required': ['type', 't0', 't1', 'style', 'query', 'text', 'on', 'color'], 'additionalProperties': False}},
         'reasons': {'type': 'array', 'items': {'type': 'string'}, 'description': '2-6 short reasons, one per decision'},
     },
     'required': ['message', 'template', 'format', 'grade', 'words', 'start', 'end', 'hook', 'card', 'cards', 'captions', 'captions_style',
@@ -83,6 +88,13 @@ everything the request doesn't change (a follow-up like "remove the confetti" ch
 - Effects (text styles on a part, overlays, zoom, shake, black-and-white, titles, focus blur, colour room) only render with
   the "custom" template (Captions & Effects), which keeps the whole video. If the user asks for those, pick "custom";
   with any other template, effects must be []. Effect times are source seconds inside the video; 1.5-3 s each.
+- Shaders are effects too: "outline" (striped lines spread out from the body over the background), "halftone" (black ink dots like a
+  pop-art print, on a flat colour), "thermal" (heat-camera colours), "silver" (the person turns to
+  polished metal), "paper" (the person becomes a torn paper cutout in their own room, stop motion), "galaxy" (the person is filled with
+  nebula clouds and stars). They are loud: 1.5-3.5 s each, at most one every 6 seconds, on
+  the hook or on a word they fit (thermal on hot, fire, heat; halftone on pop, bold, famous; outline on energy, focus, big;
+  silver on strong, rich, premium, future, AI, in gold for money and winning; paper on story, idea, handmade, news, memory;
+  galaxy on universe, dream, mind, infinite, future).
 - "room" shows 3D tiles: give it 2-3 cards for each idea worth showing (a list of ways, steps or reasons, numbers, concrete things),
   grouped within about 4 seconds of each other, with at least 6 seconds between groups. For every other template cards must be [].
 - "gallery" shows the user's own pictures behind them. Pick it when they ask to show pictures, examples or screenshots, or when
@@ -301,6 +313,9 @@ def _clean(out, catalog, edl, duration):
             if not (e.get('text') or '').strip():
                 continue
             g['text'] = e['text'].strip()[:40]
+        if t in SHADER_COLORS:
+            g['on'] = e.get('on') if t != 'outline' and e.get('on') in ('person', 'background', 'all') else None
+            g['color'] = e.get('color') if e.get('color') in SHADER_COLORS[t] else None
         fx.append(g)
     out['effects'] = fx if out['template'] == 'custom' else []
     cards = []

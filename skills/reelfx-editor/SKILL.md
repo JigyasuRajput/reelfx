@@ -56,6 +56,8 @@ The plan is a draft, not an order. Delete cues that fight the tone and add ones 
 - Reveal or idea: light-leak flash. Speed: speed lines. AI or tech: HUD / glitch. Money: falling bills / coins.
 - Fire or burn: embers / flame. Big shock: small explosion or shockwave. Win: confetti. Memory: film burn.
 - At most one overlay every ~4 s, 1-2 s long, never over the face for long.
+- Shaders (custom template: `outline`, `halftone`, `thermal`, `silver`, `paper`, `galaxy`): a 2-3 s hit on the hook or one strong word, at least 6 s apart, two or
+  three per video. Never on a sincere line, and never two looks back to back.
 
 **Look** (one per video, matched to the delivery)
 - Two contrasting ideas ("X vs Y"): `cinematic` (Split World). A story or timeline: `chrome`.

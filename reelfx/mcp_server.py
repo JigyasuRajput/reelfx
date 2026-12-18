@@ -135,11 +135,17 @@ def skill(template: str) -> str:
                       'Each effect goes in segments=[{type, t0, t1, ...}] on preview/render with template="custom".')
 def effects() -> str:
     from .looks.textfx import STYLES
+    from . import shaders
     return json.dumps({
         'caption_styles (captions_style for the whole video, or segment {type:"text", style})': STYLES,
         'glow_and_3d (segment type)': {'neon': 'neon outline round the body', 'aura': 'glow behind the person', 'echo': 'ghost trail copies',
                                        'focus': 'background blurs, person sharp', 'bgcolor': 'swap the room for a gradient', 'xray': 'glowing negative in a dark room',
                                        'helix': '3D light ribbons round the person (one 3D type per video)', 'coil': '3D spiral of the spoken words'},
+        'shaders (segment {type, on: person|background|all, color})': {k: dict(look=v, on=shaders.ON[k], color=list(shaders.COLORS[k])) for k, v in {
+            'outline': 'striped lines spread out from the body over the background', 'halftone': 'black ink dots like a pop-art print, on a flat colour',
+            'thermal': 'heat-camera colours with a glow round the body', 'silver': 'the person turns to polished metal, light sliding over it',
+            'paper': 'a photo cut out of paper: torn white edge, shadow, stop motion (on all: in front of a crumpled sheet)',
+            'galaxy': 'the person is filled with deep space: nebula clouds and twinkling stars'}.items()},
         'overlays (segment {type:"overlay", query})': ['confetti', 'light leak', 'fire', 'glitch', 'speed lines', 'explosion', 'any query matching the asset library'],
         'motion_and_look (segment type)': {'zoom': 'punch-in', 'shake': 'impact shake', 'bw': 'black and white'},
         'title (segment {type:"title", text})': 'big text on screen for the range',

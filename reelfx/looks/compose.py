@@ -7,11 +7,13 @@ edits.json:
                  {"type": "zoom",    "t0": 2, "t1": 4},                            # punch-in
                  {"type": "shake",   "t0": 9, "t1": 9.5},
                  {"type": "bw",      "t0": 12, "t1": 15},                          # black and white
+                 {"type": "outline"},                                              # shaders (reelfx/shaders.py): outline | halftone | thermal | silver | paper | galaxy,
+                 {"type": "halftone", "on": "person", "color": "blue"},            #   on person | background | all, in a colour of theirs
                  {"type": "title",   "text": "DAY 1", "t0": 0, "t1": 2} ] }        # your own big text
 Times are in seconds of the video as you see it in the app (source time, minus --start). With silence cutting
 on, they are mapped through the cut so the effects stay on the same words."""
 import html, json, os
-from .. import project, sfx as SFX, brain, library
+from .. import project, sfx as SFX, brain, library, shaders
 from ..util import log
 from .common import groups, clean
 from . import textfx
@@ -22,7 +24,8 @@ BGCOLORS = ['linear-gradient(160deg,#ff5f6d,#ffc371)', 'linear-gradient(160deg,#
 
 
 def needs_cutout(edits):
-    return any(s.get('type') in BODY | THREED for s in edits.get('segments', []))
+    return any(s.get('type') in BODY | THREED or s.get('type') in shaders.NAMES and shaders.needs_cutout(s['type'], s.get('on'))
+               for s in edits.get('segments', []))
 
 
 OVERLAY_SFX = {'confetti': 'pop', 'explosion': 'boom', 'fire': 'whoosh', 'glitch': 'glitch', 'light': 'shimmer', 'speed': 'swoosh'}
@@ -50,7 +53,7 @@ def build(r, edits, captions=True):
     body = ['      <div id="stage">',
             f'      <video id="cam" class="clip full" src="assets/cam.mp4" data-start="0" data-media-start="0" data-duration="{dur:.3f}" data-track-index="1" data-has-audio="true"></video>',
             '      </div>']
-    behind, front, tr = [], [], [100]                    # layers under / over the person cutout, inside the zoomable stage
+    behind, front, painted, tr = [], [], [], [100]                    # layers under / over the person cutout, inside the zoomable stage
     def T():
         tr[0] += 1; return tr[0]
     cut = lambda a, z, style, ms=None, cls='': (f'<video class="clip full {cls}" src="assets/cutout.webm" data-start="{a:.3f}" data-media-start="{a if ms is None else ms:.3f}" '
@@ -110,6 +113,14 @@ def build(r, edits, captions=True):
             front.append(f'<div class="clip full" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{T()}" style="background:radial-gradient(ellipse at 50% 40%, rgba(6,26,44,.86), rgba(1,6,14,.95))"></div>')
             front.append(cut(a, z, 'filter:grayscale(1) invert(1) brightness(0.55) contrast(1.6) sepia(1) hue-rotate(160deg) saturate(2.2);mix-blend-mode:screen;opacity:.9'))
             sounds.append((a, snd['shimmer'], 0.8, 0.3))
+        elif s['type'] in shaders.NAMES:                  # painted beforehand: one opaque clip over the stage, under the captions
+            z = min(z, a + 20)                           # a shader is a moment; 20 s is plenty (and keeps the painting quick)
+            beats = [a + 0.9 * q for q in range(1, 23)]  # the flat colours change about once a second, on the nearest word
+            beats = sorted({min((w['t0'] for w in ws), key=lambda t: abs(t - q), default=q) for q in beats if q < z - 0.4})
+            f = shaders.bake(A, s['type'], a, z, W, H, s.get('on'), s.get('color'), beats)
+            painted.append(f'      <video id="sh{i}" class="clip full" src="{f}" data-start="{a:.3f}" data-media-start="0" data-duration="{z - a:.3f}" data-track-index="{T()}" muted data-layout-allow-occlusion></video>')
+            js += [f'tl.fromTo("#stage", {{scale:1.09}}, {{scale:1, duration:0.32, ease:"power3.out", immediateRender:false}}, {a:.3f});']
+            sounds.append((a, snd[{'outline': 'whoosh', 'halftone': 'click', 'thermal': 'shimmer', 'silver': 'shimmer', 'paper': 'click', 'galaxy': 'shimmer'}[s['type']]], 0.6, 0.35))
         elif s['type'] in THREED:
             if three and three != s['type']:
                 log(f'custom: one 3D effect per video; skipping {s["type"]} (already using {three})'); continue
@@ -142,6 +153,15 @@ def build(r, edits, captions=True):
                 hit = library.search(sq, 'sfx', n=1)
                 if hit:
                     vfx[-1]['sfx'] = hit[0]
+    loud = [(x['t0'], x['t1']) for x in segs if x['type'] in ('halftone', 'thermal', 'silver', 'paper', 'galaxy')]
+    if loud:                                             # captions over ink dots, heat colours, metal, pale paper or stars get a black outline, or they drown
+        import re
+        css.append('      .onshade, .onshade * { -webkit-text-stroke:0.5em #0b0b0d; paint-order:stroke fill; stroke-linejoin:round; text-shadow:none; }')
+        def outlined(x):
+            m = re.match(r'(\s*<div id="tx[^>]*?class=")([^"]*"[^>]*data-start="([\d.]+)" data-duration="([\d.]+)")', x)
+            on = m and any(float(m[3]) < z - 0.1 and float(m[3]) + float(m[4]) > a + 0.1 for a, z in loud)
+            return x.replace(m[1], m[1] + 'onshade ', 1) if on else x
+        body = [outlined(x) for x in body]
     if behind or front or three:                         # rebuild the stage: cam, behind layers, (3D back), person, (3D front), front layers
         stage = [body[1]] + ['      ' + x for x in behind]
         if three:
@@ -151,6 +171,9 @@ def build(r, edits, captions=True):
             stage.append(f'      <canvas id="front" class="fx" width="{W}" height="{H}"></canvas>')
         stage += ['      ' + x for x in front]
         body[1:2] = stage
+    if painted:                                          # shaders go on top of the stage's own layers, so they move with its zooms
+        j = body.index('      </div>')
+        body[j:j] = painted
     if three:
         from .fx3d import track, EFFECTS
         from ..util import PKG
