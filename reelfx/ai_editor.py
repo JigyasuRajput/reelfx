@@ -27,6 +27,9 @@ TEXT_STYLES = ['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'box
 OVERLAYS = ['light leak', 'confetti', 'glitch', 'speed lines']
 EFFECTS = ['text', 'title', 'overlay', 'zoom', 'shake', 'bw', 'focus', 'bgcolor']
 
+ICON_NAMES = ['people', 'person', 'money', 'chart', 'clock', 'video', 'camera', 'plane', 'phone', 'laptop', 'code', 'spark', 'bulb', 'heart', 'star',
+              'fire', 'globe', 'calendar', 'check', 'lock', 'chat', 'book', 'music', 'tool']      # the same names as ICONS in looks/room.py
+
 SCHEMA = {
     'type': 'object',
     'properties': {
@@ -39,6 +42,15 @@ SCHEMA = {
         'end': {'type': ['number', 'null']},
         'hook': {'type': ['string', 'null'], 'description': 'hook title (creator template), else null'},
         'card': {'type': ['string', 'null'], 'description': 'story-sticker question (studio, grid), else null'},
+        'cards': {'type': 'array', 'description': 'room template only: the 3D tiles, in the order they are said; else []', 'items': {
+            'type': 'object',
+            'properties': {
+                'word': {'type': 'string', 'description': 'one word exactly as in the transcript: the tile lights up when it is said'},
+                'icon': {'type': ['string', 'null'], 'description': ' | '.join(ICON_NAMES) + ' (null to show text instead)'},
+                'text': {'type': ['string', 'null'], 'description': 'shown instead of an icon: a number or at most 6 characters ("3", "15+", "₹0")'},
+                'label': {'type': 'string', 'description': 'at most 12 characters, under the tile'},
+            },
+            'required': ['word', 'icon', 'text', 'label'], 'additionalProperties': False}},
         'captions': {'type': 'boolean'},
         'captions_style': {'type': 'string', 'description': 'custom template caption style: ' + ' | '.join(TEXT_STYLES + ['none'])},
         'smart': {'type': 'boolean', 'description': 'add sound effects and overlays by meaning'},
@@ -56,7 +68,7 @@ SCHEMA = {
             'required': ['type', 't0', 't1', 'style', 'query', 'text'], 'additionalProperties': False}},
         'reasons': {'type': 'array', 'items': {'type': 'string'}, 'description': '2-6 short reasons, one per decision'},
     },
-    'required': ['message', 'template', 'format', 'grade', 'words', 'start', 'end', 'hook', 'card', 'captions', 'captions_style',
+    'required': ['message', 'template', 'format', 'grade', 'words', 'start', 'end', 'hook', 'card', 'cards', 'captions', 'captions_style',
                  'smart', 'cut', 'effects', 'reasons'],
     'additionalProperties': False,
 }
@@ -71,6 +83,10 @@ everything the request doesn't change (a follow-up like "remove the confetti" ch
 - Effects (text styles on a part, overlays, zoom, shake, black-and-white, titles, focus blur, colour room) only render with
   the "custom" template (Captions & Effects), which keeps the whole video. If the user asks for those, pick "custom";
   with any other template, effects must be []. Effect times are source seconds inside the video; 1.5-3 s each.
+- "room" shows 3D tiles: give it 2-3 cards for each idea worth showing (a list of ways, steps or reasons, numbers, concrete things),
+  grouped within about 4 seconds of each other, with at least 6 seconds between groups. For every other template cards must be [].
+- "gallery" shows the user's own pictures behind them. Pick it when they ask to show pictures, examples or screenshots, or when
+  user_pictures is above 0 and the talk is about things to look at; with no pictures it uses moments from their video.
 - For videos longer than about 75 seconds with no trim asked for, choose a 20-60 second window that is one complete thought.
 - grade "auto" keeps the template's default. Keep reasons to one short sentence a creator understands."""
 
@@ -287,6 +303,12 @@ def _clean(out, catalog, edl, duration):
             g['text'] = e['text'].strip()[:40]
         fx.append(g)
     out['effects'] = fx if out['template'] == 'custom' else []
+    cards = []
+    for c in (out.get('cards') or []) if out['template'] == 'room' else []:
+        if isinstance(c, dict) and str(c.get('word') or '').strip():
+            cards.append(dict(word=str(c['word']).strip()[:30], icon=c.get('icon') if c.get('icon') in ICON_NAMES else None,
+                              text=str(c.get('text') or '')[:6] or None, label=str(c.get('label') or c['word']).strip()[:12]))
+    out['cards'] = cards[:18]
     for k in ('message', 'hook', 'card'):
         out[k] = out.get(k) or (None if k != 'message' else '')
     for k in ('captions', 'smart', 'cut'):
@@ -295,7 +317,7 @@ def _clean(out, catalog, edl, duration):
     return out
 
 
-def suggest(catalog, words_src, edl, duration, clips=None, prompt=None, current=None, history=None):
+def suggest(catalog, words_src, edl, duration, clips=None, prompt=None, current=None, history=None, pictures=0):
     """-> dict matching SCHEMA. catalog: [{id, name, description}]; words_src: source-time words."""
     p = provider()
     if not p:
@@ -307,7 +329,7 @@ def suggest(catalog, words_src, edl, duration, clips=None, prompt=None, current=
         'text_styles': TEXT_STYLES, 'overlays': OVERLAYS,
         'editor_brain': {k: edl.get(k) for k in ('hook', 'heroes', 'look', 'words_per_sec')},
         'moments': [{'t': m['t'], 'type': m['type'], 'trigger': m['trigger']} for m in edl.get('moments', [])][:40],
-        'best_clips': clips or [],
+        'best_clips': clips or [], 'user_pictures': pictures,
     }
     user = f'<brief>\n{json.dumps(brief)}\n</brief>\n<transcript>\n{transcript}\n</transcript>'
     if current:

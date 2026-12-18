@@ -28,7 +28,7 @@ STATIC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'static')
 
 # id, name, command, what it is for (Claude reads this too), options the panel shows, default format.
 # FAST: 2D looks that never cut you out of the background, so they render in a fraction of the time.
-FAST = {'custom', 'creator', 'signature', 'story', 'float', 'phonk'}
+FAST = {'custom', 'creator', 'signature', 'story', 'float', 'phonk', 'room'}
 TEMPLATES = [
     dict(id='custom', name='Captions & Effects', cmd=['custom'], desc='Your full video with a caption style, plus any effects you drag onto parts of it: text styles, confetti, zoom, B&W, titles. No cuts unless you ask.', opts=[], fmt='9:16', tag='Custom', cats=['captions', 'party']),
     dict(id='keynote', name='Keynote', cmd=['keynote'], desc='Cinematic product-film edit: graded shots with letterbox and flares, big serif words behind the head, the speaker over live motion graphics, an orange 3D word spiral, name lower third, counting numbers. Founders, tech, interviews.', opts=['words', 'palette'], palettes=['ember', 'ion', 'mono'], fmt='9:16', tag='Skill', cats=['cinematic']),
@@ -41,6 +41,8 @@ TEMPLATES = [
     dict(id='scenes', name='Scenes', cmd=['scenes'], desc='You are moved into cinematic rooms that change on key words behind a 3D satin ribbon, paper silhouette scene, face-tracking HUD. Showpiece, boring or messy rooms.', opts=['words'], fmt='9:16', tag='Showpiece', cats=['cinematic', '3d']),
     dict(id='float', name='Float', cmd=['float'], desc='Your clip in a glass frame that floats and moves in 3D over a living gradient (green, then ocean, sunset, violet as you talk); key words fly in as 3D glass type while the frame steps back. Fast: no cutout. Explainers, podcasts, tips.', opts=['words'], fmt='9:16', tag='Fast', cats=['cinematic', 'viral']),
     dict(id='spiral', name='Spiral', cmd=['spiral'], desc='Your own room stays as it is: you flicker in like a hologram, then key words land behind your head as big 3D type with a flash, and on a few of them glowing 3D spiral lines wind round, passing behind you and in front of you. Hooks, launches, hype lines.', opts=['words', 'palette'], palettes=['ice', 'neon', 'gold', 'lime'], fmt='9:16', tag='New', cats=['cinematic', 'viral']),
+    dict(id='gallery', name='Gallery', cmd=['gallery'], desc='Your own pictures, screenshots or clips stand up in 3D behind you, in your real room, and turn past as you talk; on wide clips the camera first pulls back to make room for them. Showing work, examples, products, memes, games, anime, places.', opts=['words', 'images'], fmt='9:16', tag='New', cats=['viral', '3d', 'story']),
+    dict(id='room', name='Room', cmd=['room'], desc='On the key lines the camera pulls out of your video into a soft dark 3D room: your clip hangs there as a card, the line types itself in glowing letters, and 3D tiles (icons, numbers, or your pictures) light up as you say them; then it dives back into you. Fast: no cutout. Lists, tips, steps, explainers, stories with numbers.', opts=['words', 'images', 'palette', 'cards'], palettes=['white', 'ice', 'lime', 'amber'], fmt='9:16', tag='New', cats=['cinematic', '3d', 'viral']),
     dict(id='phonk', name='Phonk', cmd=['phonk'], desc='Hard fan edit: crushed, sharp picture, small glowing caps typed letter by letter, the screen flashes red on a shout, then a vertical blur snaps into a slow-motion reaction with the punchline and a skull as the beat drops. Reactions, debates, sports, streams.', opts=['words', 'hook', 'music'], fmt='9:16', tag='New', cats=['viral']),
     dict(id='story', name='Story', cmd=['story'], desc='Storytime: your clip in a floating card on a colour that shifts per chapter, receipts/screenshots slap on, typed captions. Stories with proof.', opts=['palette'], palettes=['royal', 'sunset', 'mint', 'mono'], fmt='9:16', tag='Storytime', cats=['story']),
     dict(id='creator', name='Creator', cmd=['creator'], desc='Energetic: hook title, outlined captions, white-box hero words beside you, yellow keywords, emoji. Fast opinions, explainers, Hinglish talk.', opts=['words', 'hook'], fmt='9:16', tag='Viral', cats=['viral']),
@@ -50,7 +52,7 @@ TEMPLATES = [
 BY_ID = {t['id']: t for t in TEMPLATES}
 JOBS = {}
 STAGES = [('fetch: setting up the downloader', 'Setting up the downloader (first time only)', 2), ('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
-          ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55), ('phonk:', 'Building the edit', 55),
+          ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55), ('phonk:', 'Building the edit', 55), ('gallery:', 'Building the edit', 55), ('room:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
           ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
 
@@ -200,6 +202,18 @@ def new_job(kind, pid, args, out=None, after=None, env=None, work=None, before=N
     JOBS[jid] = dict(id=jid, kind=kind, project=pid, status='running', progress=2, stage='Starting', out=out)
     threading.Thread(target=run_job, args=(jid, args, log, out, after, env, work, before), daemon=True).start()
     return jid
+
+
+def images_dir(pid):
+    return os.path.join(project_dir(pid), 'images')
+
+
+def images(pid):
+    """The pictures and clips the user added to this project, in the order they came: [{name, url, clip}]."""
+    from ..looks.gallery import IMG, VID
+    d = images_dir(pid)
+    return [dict(name=f, url=f'/files/{pid}/images/{f}', clip=f.lower().endswith(VID))
+            for f in sorted(os.listdir(d)) if f.lower().endswith(IMG + VID)] if os.path.isdir(d) else []
 
 
 def common_args(o, inp, work):
@@ -417,6 +431,40 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/clips':                                   # the same video's best clips again, another number of them
                 o = self.body(); pid = o['id']
                 return self.send_json(dict(clips=best_clips(pid, n=max(1, min(int(o['n']), 30)) if o.get('n') else None)))
+            if p == '/api/image':                                   # raw body = a picture or a clip for this project (Gallery, Room)
+                from ..looks.gallery import IMG, VID
+                q = parse_qs(u.query)
+                pid, name = q.get('id', [''])[0], re.sub(r'[^\w.\-]+', '_', q.get('name', [''])[0])[-60:]
+                d = images_dir(pid)
+                if not os.path.isdir(project_dir(pid)):
+                    return self.send_json({'error': 'Drop a video first.'}, 400)
+                if not name.lower().endswith(IMG + VID):
+                    return self.send_json({'error': 'Add pictures (JPG, PNG, WebP, GIF) or clips (MP4, MOV).'}, 400)
+                if len(images(pid)) >= 24:
+                    return self.send_json({'error': 'That is the most pictures one video can show (24).'}, 400)
+                os.makedirs(d, exist_ok=True)
+                f, left = os.path.join(d, f'{int(time.time() * 1000)}_{name}'), int(self.headers.get('Content-Length') or 0)
+                part = f + '.part'                               # not a picture until it is whole and checked
+                try:
+                    with open(part, 'wb') as out:
+                        while left > 0 and (chunk := self.rfile.read(min(1 << 20, left))):
+                            out.write(chunk); left -= len(chunk)
+                    if left > 0:
+                        raise ValueError('the upload was cut off; try again')
+                    if not subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width', '-of', 'csv=p=0', part],
+                                          capture_output=True, text=True).stdout.strip():
+                        raise ValueError(f'{name} is not a picture reelfx can read')
+                    os.replace(part, f)
+                finally:
+                    if os.path.exists(part):
+                        os.remove(part)
+                return self.send_json(dict(images=images(pid)))
+            if p == '/api/image/remove':
+                o = self.body()
+                f = os.path.join(images_dir(o['id']), os.path.basename(str(o.get('name') or '')))
+                if os.path.isfile(f):
+                    os.remove(f)
+                return self.send_json(dict(images=images(o['id'])))
             if p == '/api/music':                                   # raw body = a music file; it becomes the default track
                 from .. import music
                 name = music.safe_name(parse_qs(u.query).get('name', [''])[0])
@@ -531,10 +579,16 @@ class H(BaseHTTPRequestHandler):
                     if o['music'] not in ['beat', 'none'] + music.tracks():
                         return self.send_json({'error': 'No such track.'}, 400)
                     args += ['--music', o['music']]
+                pics = [x['name'] for x in images(pid)] if 'images' in t['opts'] else []
+                if pics:
+                    args += ['--images', images_dir(pid)]
+                cards = o.get('cards') if 'cards' in t['opts'] else None
+                if cards:
+                    args += ['--cards', json.dumps(cards, ensure_ascii=False)]
                 from .. import project
-                what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')]
+                what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')] + [pics, cards]
                 own = dict(work=work, before=lambda: project.made_from(work, what))
-                if o.get('words') or o.get('card') or o.get('hook') or os.path.exists(inp + '.fixes.json'):
+                if o.get('words') or o.get('card') or o.get('hook') or cards or os.path.exists(inp + '.fixes.json'):
                     args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
                 if live:
@@ -559,7 +613,7 @@ class H(BaseHTTPRequestHandler):
                 clips = clips_for(pid, ws) if dur > 75 else None
                 try:
                     s = ai_editor.suggest([dict(id=t['id'], name=t['name'], description=t['desc']) for t in TEMPLATES], ws, edl, dur, clips,
-                                          prompt=o.get('prompt'), current=o.get('current'), history=o.get('history'))
+                                          prompt=o.get('prompt'), current=o.get('current'), history=o.get('history'), pictures=len(images(pid)))
                 except Exception as e:
                     return self.send_json({'error': str(e)}, 502)
                 return self.send_json(s)

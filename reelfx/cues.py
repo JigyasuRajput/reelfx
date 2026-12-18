@@ -48,7 +48,7 @@ def inject(work, W, H, dur, edl=None):
         js += [f'tl.fromTo("#cv{k}", {{opacity:0}}, {{opacity:{c.get("opacity", 0.7 if "light" in name or "leak" in name else 0.85)}, duration:0.12}}, {t:.3f});',
                f'tl.to("#cv{k}", {{opacity:0, duration:0.35}}, {t + d - 0.35:.3f});']
     block = '\n      <!-- data-reelfx-cues: sound + overlay cues from build/edl.json -->\n      ' + '\n      '.join(vids) + \
-            '\n      ' + project.audio_tags(sounds, dur, track0=60)
+            '\n      ' + project.audio_tags(sounds, dur, track0=60, prefix='cx')
     page = page.replace(MARK, block + MARK, 1)
     if js:
         page = page.replace(TL_MARK, '\n'.join('      ' + j for j in js) + '\n' + TL_MARK, 1)
