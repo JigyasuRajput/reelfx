@@ -13,6 +13,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 # keep these in step with the Effects tab in static/index.html
 TEXT = ['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'boxed', 'highlight', 'pop', 'bounce']
 GLOW = ['focus', 'bgcolor']
+SHADE = ['outline', 'halftone', 'thermal', 'silver', 'paper', 'galaxy']
 OVER = ['light leak', 'confetti', 'glitch', 'speed lines']
 MOTION = ['zoom', 'shake', 'bw']
 
@@ -28,6 +29,7 @@ def build(video):
     total = _dur(video)
     batches = [('text', [('text', s) for s in TEXT if s in STYLES], 2.2, 'none'),
                ('glow', [(g, None) for g in GLOW], 2.5, 'bold'),
+               ('shade', [(g, None) for g in SHADE], 2.5, 'none'),
                ('over', [('overlay', q) for q in OVER] + [(m, None) for m in MOTION], 2.2, 'bold')]
     for name, items, step, base in batches:
         n = len(items)

@@ -207,6 +207,8 @@
   .seglist .it i { width:6px; height:6px; border-radius:50%; flex:none; background:#fafafa !important; }
   .seglist .it span { flex:1; color:var(--muted); } .seglist .it span b { color:var(--text); font-weight:550; }
   .seglist .it button { border:none; background:none; color:var(--faint); cursor:pointer; font-size:14px; } .seglist .it button:hover { color:var(--err); }
+  .shgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(124px, 1fr)); gap:14px 10px; margin-bottom:12px; } .shc .fxc { width:100%; }
+  .dots { display:flex; gap:7px; margin-top:8px; } .dots button { width:22px; height:22px; border-radius:50%; border:2px solid var(--bg); box-shadow:0 0 0 1px var(--line2); cursor:pointer; padding:0; } .dots button.on { box-shadow:0 0 0 2px #fafafa; }
   .pics { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
   .pic { position:relative; aspect-ratio:4/5; border-radius:8px; overflow:hidden; background:var(--bg); border:1px solid var(--line); }
   .pic img, .pic video { width:100%; height:100%; object-fit:cover; display:block; }
@@ -411,7 +413,7 @@
   </main>
 
   <aside class="pane r">
-    <div class="lhead"><div class="seg"><button class="on" id="libEdit" onclick="libTab('edit')">Edit</button><button id="libFx" onclick="libTab('fx')">Effects</button><button id="libSfx" onclick="libTab('sfx')">Sounds</button><button id="libVfx" onclick="libTab('vfx')">VFX</button></div></div>
+    <div class="lhead"><div class="seg"><button class="on" id="libEdit" onclick="libTab('edit')">Edit</button><button id="libFx" onclick="libTab('fx')">Effects</button><button id="libShade" onclick="libTab('shade')">Shaders</button><button id="libSfx" onclick="libTab('sfx')">Sounds</button><button id="libVfx" onclick="libTab('vfx')">VFX</button></div></div>
     <div class="scroll ins" id="paneEdit">
       <div class="ttl" id="tplName">No template selected</div>
       <div class="desc" id="tplDesc">Pick one from the templates, or ask the AI.</div>
@@ -452,6 +454,14 @@
         <div class="label">Title</div><div class="inl"><input type="text" id="titleIn" placeholder="e.g. DAY 1"><button class="btn" onclick="addTitle()">Add</button></div>
       </div>
     </div>
+    <div id="paneShade" class="scroll" style="display:none">
+      <div class="target" id="shadeTarget">A look painted on you or your background. Click one to put it on the selected part (or 2.5 s at the playhead), or drag it onto the timeline.</div>
+      <div class="fxsec">
+        <div class="label">Paint it on</div><div class="seg" id="shadeOn"><button data-v="person" class="on">You</button><button data-v="background">Background</button><button data-v="all">Everything</button></div>
+        <div class="label">Shaders <small style="text-transform:none;letter-spacing:0;font-weight:500">· cuts you out, slower</small></div><div class="shgrid" id="shadeList"></div>
+        <div class="muted">Best in short hits: 2 to 3 seconds on a hook or a strong word.</div>
+      </div>
+    </div>
     <div id="paneSfx" class="scroll" style="display:none">
       <div class="target">Click a sound to add it at the playhead (or the selected part), or drag it onto the timeline. ▶ to listen.</div>
       <div class="fxsec"><input type="text" class="libsearch" id="sfxQ" placeholder="Search sounds… (whoosh, pop, click)" oninput="renderSfx()"><div id="sfxList"></div></div>
@@ -489,6 +499,13 @@ const TEXT = [['bold','Bold karaoke','yellow word'],['cinema','Cinema','film sub
   ['signature','Signature','Anton + red'],['story','Story','typed + cursor'],['boxed','Boxed','black box'],['highlight','Highlight','moving pill'],
   ['pop','Pop pills','colour pills'],['bounce','Bounce','words drop in']];
 const GLOW = [['focus','Focus blur','room blurs, you stay sharp'],['bgcolor','Colour room','swap the room for colour']];
+// shaders: id, name, what it does, where it can go, colours (the same names as COLORS in shaders.py; first = default)
+const SHADERS = [['outline','Outline Echo','lines spread from your body',['background'],{lime:'#c6f135',white:'#f4f3ee',orange:'#ff6a2b',violet:'#a98bff',sky:'#4cc9ff'}],
+  ['halftone','Pop Halftone','ink dots on flat colour',['person','background','all'],{mix:'conic-gradient(#2b2bff 0 25%,#ff5a1f 0 50%,#ffd21f 0 75%,#19c37d 0)',blue:'#2b2bff',orange:'#ff5a1f',yellow:'#ffd21f',green:'#19c37d',pink:'#ff4f9a'}],
+  ['thermal','Thermal','heat-camera colours',['person','background','all'],{heat:'linear-gradient(90deg,#1769ff,#37e08a,#f6ee3b,#f3321c)',ice:'linear-gradient(90deg,#0f2f8f,#62d6ff,#fff)',acid:'linear-gradient(90deg,#5a12b8,#e01fb0,#ffe14a)'}],
+  ['silver','Silver','you turn to polished metal',['person','all'],{silver:'linear-gradient(135deg,#59616d,#fff 45%,#7b8490 60%,#e8ecf2)',gold:'linear-gradient(135deg,#8a4d08,#fff6cf 45%,#b87a1a 60%,#f0b53a)',rose:'linear-gradient(135deg,#8c4250,#fff1ec 45%,#b8707a 60%,#eda9a4)',steel:'linear-gradient(135deg,#1f3350,#eef6ff 45%,#3c5678 60%,#7793b8)'}],
+  ['paper','Paper Cutout','torn paper, stop motion',['person','background','all'],{cream:'#eadfc8',kraft:'#c39a6b',blue:'#3f6fd8',red:'#d9483b',green:'#4f9a6a'}],
+  ['galaxy','Galaxy','filled with stars and nebula',['person','background','all'],{cosmic:'linear-gradient(135deg,#2a1590,#b02bd6 45%,#62b8ff)',blue:'linear-gradient(135deg,#020818,#1f7bff 55%,#8fe3ff)',ember:'linear-gradient(135deg,#5a1240,#e2452f 50%,#ffc069)',aurora:'linear-gradient(135deg,#0b4a52,#1fc98a 50%,#7c6bff)'}]];
 const OVER = [['light leak','Light leak'],['confetti','Confetti'],['glitch','Glitch'],['speed lines','Speed lines']];
 const MOTION = [['zoom','Punch zoom','push in'],['shake','Shake','impact'],['bw','Black & white','mood']];
 const COL = new Proxy({}, { get: () => '#e5e5e5' });   // monochrome UI: every effect tag is the same light grey
@@ -503,7 +520,7 @@ async function api(path, body) {
 const fmtT = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
 function libTab(t) {
-  for (const [k, pane, btn] of [['edit','paneEdit','libEdit'],['fx','paneFx','libFx'],['sfx','paneSfx','libSfx'],['vfx','paneVfx','libVfx']]) {
+  for (const [k, pane, btn] of [['edit','paneEdit','libEdit'],['fx','paneFx','libFx'],['shade','paneShade','libShade'],['sfx','paneSfx','libSfx'],['vfx','paneVfx','libVfx']]) {
     $(pane).style.display = t === k ? '' : 'none'; $(btn).classList.toggle('on', t === k); }
   if (t === 'sfx' && !LIB.sfx) loadLib('sfx'); if (t === 'vfx' && !LIB.vfx) loadLib('vfx');
 }
@@ -705,8 +722,17 @@ async function renderFx() {
   $('fxText').innerHTML = TEXT.map(([id, nm, d]) => fxBtn(nm, d, 'text_' + id, `addText('${id}')`, {type:'text', style:id, label:nm})).join('');
   $('fxGlow').innerHTML = GLOW.map(([id, nm, d]) => fxBtn(nm, d, id, `addSeg({type:'${id}', label:'${nm}'})`, {type:id, label:nm})).join('');
   $('fxOver').innerHTML = OVER.map(([q, nm]) => fxBtn(nm, '', 'overlay_' + q.replace(/ /g, '-'), `addSeg({type:'overlay', query:'${q}', label:'${nm}'})`, {type:'overlay', query:q, label:nm})).join('');
+  renderShaders();
   $('fxMotion').innerHTML = MOTION.map(([id, nm, d]) => fxBtn(nm, d, id, `addSeg({type:'${id}', label:'${nm}'})`, {type:id, label:nm})).join('');
 }
+S.shade = { on:'person', outline:'lime', halftone:'mix', thermal:'heat', silver:'silver', paper:'cream', galaxy:'cosmic' };
+function shadeSpec(id) { const [, nm, , ons] = SHADERS.find(x => x[0] === id), on = ons.includes(S.shade.on) ? S.shade.on : ons[0]; return { type:id, on, color:S.shade[id], label:nm }; }
+function renderShaders() {
+  $('shadeList').innerHTML = SHADERS.map(([id, nm, d, ons, cols]) => `<div class="shc">${fxBtn(nm, d, id, `addShader('${id}')`, shadeSpec(id))}
+    <div class="dots" role="group" aria-label="${nm} colour">${Object.entries(cols).map(([c, css]) => `<button class="${S.shade[id] === c ? 'on' : ''}" title="${c}" aria-label="${c}" aria-pressed="${S.shade[id] === c}" style="background:${css}" onclick="S.shade.${id}='${c}';renderShaders()"></button>`).join('')}</div></div>`).join('');
+}
+function addShader(id) { if (S.project) addSeg(shadeSpec(id), S.sel || atHead(2.5)); }
+document.querySelectorAll('#shadeOn button').forEach(b => b.onclick = () => { S.shade.on = b.dataset.v; document.querySelectorAll('#shadeOn button').forEach(x => x.classList.toggle('on', x === b)); renderShaders(); });
 const dur = () => S.project ? S.project.duration : 0;
 const range = () => S.sel ? S.sel : [0, dur()];
 function useCustom() { if (!S.tpl || S.tpl.id !== 'custom') selectTpl('custom'); }
@@ -1055,7 +1081,7 @@ function fxLabel(g) {
   if (g.type === 'text') return (TEXT.find(t => t[0] === g.style) || [0, g.style])[1];
   if (g.type === 'overlay') return (OVER.find(o => o[0] === g.query) || [0, g.query])[1];
   if (g.type === 'title') return '“' + g.text + '”';
-  return ([...GLOW, ...MOTION].find(x => x[0] === g.type) || [0, g.type])[1];
+  return ([...GLOW, ...MOTION, ...SHADERS].find(x => x[0] === g.type) || [0, g.type])[1];
 }
 function applyPlan(s) {
   selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
