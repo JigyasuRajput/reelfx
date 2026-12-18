@@ -103,6 +103,8 @@ A template is the whole edit in one go. Effects (text styles, overlays, zooms) g
 | **Float** | your clip in a glass frame floating over a moving gradient, 3D glass words | ⚡ Fast |
 | **Spiral** | your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing spiral lines wind round a few of them | New |
 | **Phonk** | hard fan edit: crushed picture, glowing typed caps, red flash on shouts, a blur that snaps into a slow-motion reaction with the punchline on the beat drop | ⚡ Fast, new |
+| **Gallery** | your own pictures, screenshots or clips stand up in 3D behind you, in your real room, and turn past as you talk | New |
+| **Room** | the camera pulls out of your video into a dark 3D room: the line types itself in glowing letters, 3D tiles light up as you say them | ⚡ Fast, new |
 | **Clone** | you two or three times in the same shot: clones from your other takes glitch in, Studio-style captions, a call-to-action end card | Claude / CLI |
 | **Creator** | outlined captions, white-box hero words, emoji | ⚡ Fast |
 | **Signature** | Anton captions, red title cards | ⚡ Fast |

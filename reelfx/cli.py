@@ -193,6 +193,18 @@ def main(argv=None):
     sp.add_argument('--palette', choices=['ice', 'neon', 'gold', 'lime'], help='spiral and glow colours (default: ice)')
     sp.add_argument('--no-captions', action='store_true')
 
+    ga = sub.add_parser('gallery', help='your own pictures, screenshots or clips stand up in 3D behind you and turn past as you talk; on wide clips the camera first pulls back to make room'); common(ga)
+    ga.add_argument('--images', action='append', help='a picture, a clip or a folder of them (repeatable; default: moments from your own video)')
+    ga.add_argument('--words', help='words the wall comes up on, comma-separated (default: picked by the editor brain)')
+    ga.add_argument('--no-captions', action='store_true')
+
+    rm = sub.add_parser('room', help='on the key lines the camera pulls out of your video into a dark 3D room: the line types itself in glowing letters, 3D tiles (icons, numbers or your pictures) light up as you say them, then it dives back in (fast, no cutout)'); common(rm)
+    rm.add_argument('--words', help='words that get a tile, comma-separated (default: numbers and things with an icon)')
+    rm.add_argument('--images', action='append', help='your own pictures on the tiles: a picture, a clip or a folder of them (repeatable)')
+    rm.add_argument('--cards', help='tiles as JSON: [{"word":"friends","icon":"people","label":"friends"}] (see ICONS in reelfx/looks/room.py)')
+    rm.add_argument('--palette', choices=['white', 'ice', 'lime', 'amber'], help='glow colour (default: white)')
+    rm.add_argument('--no-captions', action='store_true')
+
     ph = sub.add_parser('phonk', help='hard fan-edit style: crushed, sharp picture, small glowing caps typed letter by letter, red flash on shouts, a vertical blur that snaps into a slow-motion reaction with the punchline and a skull on the beat drop (fast, no cutout)'); common(ph)
     ph.add_argument('--words', help='key words that glow in their own colour, comma-separated (default: picked by the editor brain)')
     ph.add_argument('--hook', help='narrator line typed at the top at the start, e.g. "who is the goat?"')
@@ -544,6 +556,36 @@ def main(argv=None):
         from .looks import spiral
         times = spiral.build(r, replan=a.replan, captions=not a.no_captions, palette=a.palette,
                              words=[w.strip() for w in a.words.split(',')] if a.words else None)
+        smart_cues(r, a, work)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'gallery':                       # the cutout (the cards stand behind you), and the wide shot when there is one
+        r = prep.prepare(a.input, work, a.format, cut=not a.no_cut, start=a.start, end=a.end, smart=a.smart)
+        from .looks import gallery
+        from .util import probe
+        info, wide = probe(r['src']), None
+        if r['H'] > r['W'] and info['w'] / info['h'] > 1.3:
+            wide = prep.prepare(a.input, f'{work}/wide', '16:9', cut=not a.no_cut, start=a.start, end=a.end, smart=a.smart)
+        times = gallery.build(r, wide, replan=a.replan, captions=not a.no_captions, images=a.images,
+                              words=[w.strip() for w in a.words.split(',')] if a.words else None)
+        smart_cues(r, a, work)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'room':                          # full-frame reframe, no cutout needed
+        r = prep.prepare(a.input, work, a.format, cut=not a.no_cut, cut_person=False, start=a.start, end=a.end, smart=a.smart)
+        from .looks import room
+        times = room.build(r, replan=a.replan, captions=not a.no_captions, palette=a.palette, images=a.images, cards=a.cards,
+                           words=[w.strip() for w in a.words.split(',')] if a.words else None)
         smart_cues(r, a, work)
         project.check(work)
         log('snapshots ->', project.snapshot(work, times))

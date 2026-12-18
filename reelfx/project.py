@@ -102,14 +102,14 @@ def render(work, out_mp4, quality='looks'):
     return out_mp4
 
 
-def audio_tags(sfx, dur, track0=40):
+def audio_tags(sfx, dur, track0=40, prefix='sx'):
     """sfx: list of (time, path, length, volume). REELFX_SFX scales every effect sound (default 0.4: under the voice)."""
     gain = float(os.environ.get('REELFX_SFX', '0.4'))
     out = []
     for k, (t, f, d, v) in enumerate(sorted(sfx)):
         if t >= dur - 0.05:
             continue
-        out.append(f'<audio id="sx{k}" class="clip" src="{f}" data-start="{t:.3f}" data-duration="{min(d, dur - t):.3f}" '
+        out.append(f'<audio id="{prefix}{k}" class="clip" src="{f}" data-start="{t:.3f}" data-duration="{min(d, dur - t):.3f}" '
                    f'data-track-index="{track0 + k % 4}" data-volume="{round(v * gain, 3)}"></audio>')
     return '\n      '.join(out)
 

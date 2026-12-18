@@ -207,6 +207,11 @@
   .seglist .it i { width:6px; height:6px; border-radius:50%; flex:none; background:#fafafa !important; }
   .seglist .it span { flex:1; color:var(--muted); } .seglist .it span b { color:var(--text); font-weight:550; }
   .seglist .it button { border:none; background:none; color:var(--faint); cursor:pointer; font-size:14px; } .seglist .it button:hover { color:var(--err); }
+  .pics { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .pic { position:relative; aspect-ratio:4/5; border-radius:8px; overflow:hidden; background:var(--bg); border:1px solid var(--line); }
+  .pic img, .pic video { width:100%; height:100%; object-fit:cover; display:block; }
+  .pic > button { position:absolute; top:4px; right:4px; width:20px; height:20px; border:0; border-radius:50%; background:rgba(0,0,0,.72); color:#fff; line-height:18px; font-size:14px; cursor:pointer; padding:0; }
+  .pic.add { display:grid; place-items:center; color:var(--muted); font-size:22px; border-style:dashed; cursor:pointer; } .pic.add:hover { color:var(--text); background:var(--hover); }
   .transcript { max-height:150px; overflow:auto; font-size:12.5px; line-height:1.85; color:var(--muted); padding:9px 10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; }
   .transcript span { cursor:pointer; border-radius:4px; padding:1px; } .transcript span:hover { color:var(--text); background:var(--hover); }
   .transcript span.hero { color:#000; background:#fafafa; }
@@ -421,6 +426,9 @@
       <div class="field" id="optWords"><span>Hero words</span><div class="chips" id="chips"><input id="chipIn" placeholder="Add a word…"></div><div class="muted">Tap words in the transcript, or leave empty for auto. Double-click a word to fix its spelling.</div></div>
       <div class="field" id="optHook" style="display:none"><span>Hook title</span><input type="text" id="hook" placeholder="CREATIVE MIND VS SMART MIND"></div>
       <div class="field" id="optCard" style="display:none"><span>Story-sticker question</span><input type="text" id="card" placeholder="Which monitor do you suggest?"></div>
+      <div class="field" id="optImages" style="display:none"><span>Your pictures</span>
+        <div class="pics" id="pics"></div><input type="file" id="picPick" accept="image/*,video/mp4,video/quicktime,video/webm" multiple hidden>
+        <div class="muted" id="picHint"></div></div>
       <div class="field" id="optPalette" style="display:none"><span>Background colours</span><select id="palette"><option value="">Auto</option><option>royal</option><option>sunset</option><option>mint</option><option>mono</option></select></div>
       <div class="field" id="optMusic" style="display:none"><span>Music</span><div style="display:flex;gap:8px"><select id="music" onchange="useMusic()" style="flex:1;min-width:0"></select><button class="btn" onclick="$('musicPick').click()">Add track</button></div>
         <div class="muted">The drop is lined up with the ending. Post only with music you may use, or add it inside Instagram or YouTube.</div><input type="file" id="musicPick" accept="audio/*" hidden></div>
@@ -475,7 +483,7 @@
 
 <script>
 const $ = (id) => document.getElementById(id);
-const S = { project:null, templates:[], tpl:null, format:'9:16', words:[], job:null, analyzed:false, claude:false, cat:'all', sel:null, segs:[], baseCap:'bold', timed:[] };
+const S = { project:null, templates:[], tpl:null, format:'9:16', words:[], job:null, analyzed:false, claude:false, cat:'all', sel:null, segs:[], baseCap:'bold', timed:[], pics:[], cards:[] };
 const CATS = [['all','All'],['captions','Captions'],['cinematic','Cinematic'],['viral','Viral'],['party','Party'],['story','Story']];
 const TEXT = [['bold','Bold karaoke','yellow word'],['cinema','Cinema','film subtitles'],['creator','Creator','outline + white box'],['studio','Studio','clean wide'],
   ['signature','Signature','Anton + red'],['story','Story','typed + cursor'],['boxed','Boxed','black box'],['highlight','Highlight','moving pill'],
@@ -484,7 +492,7 @@ const GLOW = [['focus','Focus blur','room blurs, you stay sharp'],['bgcolor','Co
 const OVER = [['light leak','Light leak'],['confetti','Confetti'],['glitch','Glitch'],['speed lines','Speed lines']];
 const MOTION = [['zoom','Punch zoom','push in'],['shake','Shake','impact'],['bw','Black & white','mood']];
 const COL = new Proxy({}, { get: () => '#e5e5e5' });   // monochrome UI: every effect tag is the same light grey
-const ICON = { hype:'✸', keynote:'◐', doodle:'✎', glass:'◈', papercut:'✂', custom:'✦', studio:'◆', grid:'▦', float:'◇', spiral:'꩜', phonk:'☠', scenes:'▣', story:'▤', creator:'⚡', signature:'■', punchy:'●' };
+const ICON = { hype:'✸', keynote:'◐', doodle:'✎', glass:'◈', papercut:'✂', custom:'✦', studio:'◆', grid:'▦', float:'◇', spiral:'꩜', phonk:'☠', gallery:'▥', room:'◳', scenes:'▣', story:'▤', creator:'⚡', signature:'■', punchy:'●' };
 
 async function api(path, body) {
   const r = await fetch(path, body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
@@ -550,6 +558,7 @@ function selectTpl(id) {
   $('optHook').style.display = S.tpl.opts.includes('hook') ? '' : 'none';
   $('optCard').style.display = S.tpl.opts.includes('card') ? '' : 'none';
   $('optMusic').style.display = S.tpl.opts.includes('music') ? '' : 'none';
+  $('optImages').style.display = S.tpl.opts.includes('images') ? '' : 'none'; renderPics();
   $('optPalette').style.display = S.tpl.opts.includes('palette') ? '' : 'none';
   if (S.tpl.palettes) $('palette').innerHTML = '<option value="">Auto</option>' + S.tpl.palettes.map(p => `<option>${p}</option>`).join('');
   setFormat(S.tpl.fmt); if (!S.autoTpl && $('bestTpl').value !== id) $('bestTpl').value = id; refresh();
@@ -893,7 +902,7 @@ async function upload(file) {
 }
 function loadProject(j, name) {
   {
-    Object.assign(S, { project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[] });
+    Object.assign(S, { project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[], pics:[], cards:[] }); renderPics();
     $('empty').style.display = 'none'; $('player').style.display = ''; $('vtabs').style.display = ''; $('vtPv').style.display = 'none'; $('vtOut').style.display = 'none'; showVid('src');
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
@@ -1039,7 +1048,7 @@ function chatAdd(cls, html) { $('hello').style.display = 'none'; const d = docum
 const analyzeP = () => new Promise((ok, no) => analyze((e) => e ? no(e) : ok()));
 function currentEdit() {
   return { template:S.tpl ? S.tpl.id : null, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
-    hook:$('hook').value || null, card:$('card').value || null, captions:$('capSw').classList.contains('on'), captions_style:S.baseCap,
+    hook:$('hook').value || null, card:$('card').value || null, cards:S.cards, captions:$('capSw').classList.contains('on'), captions_style:S.baseCap,
     smart:$('smartSw').classList.contains('on'), cut:$('cutSw').classList.contains('on'), effects:S.segs.map(({label, ...g}) => g) };
 }
 function fxLabel(g) {
@@ -1050,6 +1059,7 @@ function fxLabel(g) {
 }
 function applyPlan(s) {
   selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
+  S.cards = s.cards || [];
   S.cur = null; S.words = [...new Set((s.words || []).map(norm))]; renderChips();
   $('start').value = s.start != null ? s.start : ''; $('end').value = s.end != null ? s.end : '';
   $('hook').value = s.hook || ''; $('card').value = s.card || '';
@@ -1079,9 +1089,27 @@ document.querySelectorAll('#ideas button').forEach(b => b.onclick = () => sendPr
 function exportBody() {
   return { id:S.project.id, template:S.tpl.id, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
-    hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null, music:$('music').value || null,
+    hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null, music:$('music').value || null, cards:S.cards, images:S.pics.map(p => p.name),
     captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
 }
+// ---- your pictures (Gallery: behind you, Room: on the tiles): kept in this project
+function renderPics() {
+  $('pics').innerHTML = S.pics.map((p, k) => `<div class="pic">${p.clip ? `<video src="${esc(p.url)}" muted preload="metadata"></video>` : `<img src="${esc(p.url)}" alt="">`}<button title="Remove" aria-label="Remove ${esc(p.name)}" onclick="dropPic(${k})">×</button></div>`).join('')
+    + `<button class="pic add" onclick="$('picPick').click()" aria-label="Add pictures or clips">+</button>`;
+  const room = S.tpl && S.tpl.id === 'room';
+  $('picHint').textContent = S.pics.length ? `${S.pics.length} added. They show in this order.` : room ? 'Optional: your pictures on the tiles, instead of icons.' : 'Add anything: photos, screenshots, art, clips. 6 or more look best. Empty: moments from your video.';
+}
+async function addPics(files) {
+  if (!S.project) { $('picHint').textContent = 'Drop a video first.'; return; }
+  const pid = S.project.id; let bad = '';
+  for (const f of files) { $('picHint').textContent = `Adding ${f.name}…`;
+    try { const r = await fetch(`/api/image?id=${pid}&name=${encodeURIComponent(f.name)}`, { method:'POST', body:f }); const j = await r.json().catch(() => ({ error:'bad response' }));
+      if (j.error) throw new Error(j.error); if (S.project && S.project.id === pid) S.pics = j.images; } catch (e) { bad = e.message; } }
+  renderPics(); if (bad) $('picHint').textContent = '⚠ ' + bad; refresh();
+}
+async function dropPic(k) { try { S.pics = (await api('/api/image/remove', { id:S.project.id, name:S.pics[k].name })).images; } catch (e) { $('picHint').textContent = '⚠ ' + e.message; return; } renderPics(); refresh(); }
+$('picPick').onchange = (e) => { const f = [...e.target.files]; e.target.value = ''; addPics(f); };
+['dragover', 'drop'].forEach(n => $('optImages').addEventListener(n, e => { e.preventDefault(); e.stopPropagation(); if (n === 'drop') addPics([...e.dataTransfer.files]); }));
 // ---- your music (templates with a beat): kept on this computer, the last one you pick stays the default
 function showMusic(m) { const nice = (t) => t.replace(/\.\w+$/, '').replace(/[-_]+/g, ' ');
   $('music').innerHTML = '<option value="beat">Plain beat (built in)</option>' + m.tracks.map(t => `<option value="${esc(t)}">${esc(nice(t))}</option>`).join('') + '<option value="none">No music</option>'; $('music').value = m.default; }

@@ -78,7 +78,7 @@ def payload(look, stats, subject=False):
 
 
 def apply(work, look, cam=None):
-    """Grade the built composition in <work>/index.html: #cam (+ #cut when a cutout exists)."""
+    """Grade the built composition in <work>/index.html: #cam (+ #cut when a cutout exists, + other views of the shot: data-shot="cam")."""
     if not look or look == 'none':
         return None
     page_f = f'{work}/index.html'
@@ -91,6 +91,8 @@ def apply(work, look, cam=None):
     page = re.sub(r"(<video id=\"cam\"[^>]*?)(?: data-color-grading='[^']*')?(\s*></video>|>)", lambda m: m.group(1) + attr(room) + m.group(2), page, count=1)
     if has_cut:
         page = re.sub(r"(<video id=\"cut\"[^>]*?)(?: data-color-grading='[^']*')?(\s*></video>|>)", lambda m: m.group(1) + attr(subj) + m.group(2), page, count=1)
+    # other views of the same shot (Gallery's pulled-back camera) get the same grade, or the colours would jump between them
+    page = re.sub(r"(<(?:video|img) id=\"[^\"]+\" data-shot=\"cam\")(?: data-color-grading='[^']*')?", lambda m: m.group(1) + attr(room), page)
     if '/* reelfx-grade */' not in page:                # hand-made CSS grades on #cam give way to the real grade
         page = page.replace('</style>', '      /* reelfx-grade */ #cam.graded { filter:none !important; }\n    </style>', 1)
     page = page.replace('<video id="cam" class="clip', '<video id="cam" class="graded clip', 1)
