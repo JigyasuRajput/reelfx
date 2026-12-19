@@ -27,6 +27,17 @@ jobs:
           New-Item -ItemType Directory -Force "$HOME\.cache\whisper" | Out-Null
           Invoke-WebRequest https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin -OutFile "$HOME\.cache\whisper\ggml-tiny.en.bin"
           "REELFX_WHISPER_MODEL=$HOME\.cache\whisper\ggml-tiny.en.bin" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: The install command from the README, on a PC that blocks script files (the Windows default)
+        shell: cmd
+        run: |
+          git checkout -q -B ci-install
+          git clone -q . "%RUNNER_TEMP%\reelfx"
+          set "REELFX_DIR=%RUNNER_TEMP%\reelfx"
+          echo Write-Host ran > "%RUNNER_TEMP%\blocked.ps1"
+          powershell -NoProfile -ExecutionPolicy Restricted -Command "& '%RUNNER_TEMP%\blocked.ps1'" 2>nul | findstr ran && (echo scripts are not blocked, so this test proves nothing & exit /b 1)
+          powershell -NoProfile -ExecutionPolicy Restricted -Command "Get-Content -Raw install.ps1 | iex" || exit /b 1
+          if not exist "%REELFX_DIR%\.venv\Scripts\python.exe" (echo the installer did not run & exit /b 1)
+          call "%USERPROFILE%\.reelfx\bin\reelfx.cmd" styles || exit /b 1
       - name: install.ps1
         shell: pwsh
         run: ./install.ps1
