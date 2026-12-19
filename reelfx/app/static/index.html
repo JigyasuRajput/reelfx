@@ -324,6 +324,11 @@
   .prov label.on { border-color:#fafafa; background:var(--raised); }
   .prov input { margin-top:3px; accent-color:#fafafa; } .prov b { display:block; font-size:13px; } .prov small { color:var(--faint); font-size:11.5px; }
   .prov .ok { margin-left:auto; font-size:11px; color:var(--muted); white-space:nowrap; }
+  .cc { display:flex; gap:11px; align-items:flex-start; padding:11px 12px; border:1px solid var(--line); border-radius:9px; margin-bottom:9px; } .cc b { display:block; color:var(--text); font-size:13px; }
+  .spin { flex:none; width:15px; height:15px; margin-top:2px; border-radius:50%; border:2px solid var(--line2); border-top-color:#fafafa; animation:ccspin .9s linear infinite; } @keyframes ccspin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion:reduce) { .spin { animation-duration:4s; } }
+  .modal p.ccl { margin:0 0 7px; } .ccl a { color:var(--text); } .ccr { display:flex; gap:7px; margin-bottom:9px; } .ccr input { flex:1; min-width:0; } .ccgo { display:flex; width:100%; justify-content:center; height:38px; margin-top:11px; }
+  .ccerr { color:var(--err); margin-bottom:8px; overflow-wrap:anywhere; } .ccerr:empty { display:none; }
   .modal { position:fixed; inset:0; background:#000b; backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:10; }
   .modal .box { width:420px; background:var(--surface); border:1px solid var(--line2); border-radius:14px; padding:22px; box-shadow:0 30px 80px #000c; }
   .modal h3 { font-size:16px; font-weight:650; letter-spacing:-0.02em; }
@@ -488,7 +493,7 @@
   <div id="provHelp" class="muted" style="margin:0 0 10px"></div>
   <div id="keyRow"><input type="password" id="keyIn" placeholder="API key"></div>
   <div id="modelRow" style="margin-top:8px"><input type="text" id="modelIn" placeholder="Model"></div>
-  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Cancel</button><button class="btn primary" onclick="saveConnect()">Save &amp; use</button></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Close</button><button class="btn primary" id="useBtn" onclick="saveConnect()">Save &amp; use</button></div>
 </div></div>
 
 <script>
@@ -1161,13 +1166,17 @@ async function exportVideo() {
 function refresh() { $('linkBtn').disabled = !!S.job; if (S.best.length) $('bestBtn').disabled = !!S.job || !!S.batch || !S.best.some(c => c.on); $('exportBtn').disabled = !(S.project && S.tpl) || !!S.job; $('pvTopBtn').disabled = !(S.project && S.tpl) || !!S.job; $('analyzeBtn').disabled = !S.project || !!S.job; }
 
 const HELP = {
-  claude_code: (st) => !st.claude_cli
-      ? 'Uses your Claude Pro or Max plan through the <b>Claude Code</b> command-line tool (the Claude desktop app alone is not enough). Install it once:<br>'
-        + '<code>' + (navigator.platform.startsWith('Win') ? 'irm https://claude.ai/install.ps1 | iex' : 'curl -fsSL https://claude.ai/install.sh | bash') + '</code><br>'
-        + 'then run <code>claude</code> in a terminal, log in with your Claude account, and come back. (Or skip this and edit inside Claude itself: reelfx works there through MCP.)'
-    : st.claude_login === false
-      ? 'Found Claude Code, but it is not logged in. Open a terminal, run <code>claude</code>, log in with your Claude account (once), then come back.'
-      : 'Found Claude Code on this computer. reelfx uses your own Claude login: no API key, nothing extra to pay.',
+  claude_code: (st) => {
+    const c = S.cc || { step:'idle' };
+    if (st.claude_cli && st.claude_login !== false) return 'Connected. reelfx uses your own Claude plan: no API key, nothing extra to pay.';
+    if (c.step === 'installing') return '<div class="cc" role="status"><i class="spin"></i><span><b>Installing Claude Code</b>This can take a minute or two. The login opens by itself after.</span></div><button class="btn sm ghost" onclick="ccDo(\'cancel\')">Stop</button>';
+    if (c.step === 'login') return '<div class="cc" role="status"><i class="spin"></i><span><b>Log in on the page that opened</b>Use your Claude Pro or Max account, then come back here.</span></div>'
+      + (c.url ? `<p class="ccl">No page? <a href="${esc(c.url)}" target="_blank" rel="noopener">Open the login page</a>. If it shows you a code, paste it here:</p><div class="ccr"><input type="text" id="ccCode" placeholder="Code from the page" aria-label="Code from the login page" autocomplete="off" onkeydown="if(event.key==='Enter')ccDo('code')"><button class="btn" onclick="ccDo('code')">Send</button></div>` : '')
+      + '<div id="ccErr" class="ccerr" role="alert"></div><button class="btn sm ghost" onclick="ccDo(\'cancel\')">Stop</button>';
+    return (c.step === 'error' ? `<div class="ccerr" role="alert">${esc(c.error || 'That did not work.')}</div>` : '')
+      + (st.claude_cli ? 'Uses your Claude Pro or Max plan. One login and you are ready.' : 'Uses your Claude Pro or Max plan. This installs Claude Code, a free tool by Anthropic, then opens the login.')
+      + `<button class="btn primary ccgo" onclick="ccDo('start')">${c.step === 'error' ? 'Try again' : 'Connect Claude'}</button>`;
+  },
   anthropic: () => 'Paste a key from console.anthropic.com, or run <code>ant auth login</code> once in a terminal.',
   openai: () => 'Paste a key from platform.openai.com.',
   gemini: () => 'Paste a key from aistudio.google.com.',
@@ -1178,17 +1187,37 @@ async function loadSettings() {
   $('claudeTxt').textContent = p ? p.name : 'Connect an AI'; $('claudeDot').classList.toggle('on', !!p);
   $('connTxt').innerHTML = p ? `Using <b>${esc(p.name)}</b>` : 'No AI connected'; $('connDot').classList.toggle('on', !!p); $('connBtn').textContent = p ? 'Change' : 'Connect';
 }
+// Connect Claude: the app installs Claude Code if needed and opens its login; this follows along
+async function ccDo(action) {
+  const body = { action }; if (action === 'code') body.code = $('ccCode').value;
+  try { const c = await api('/api/claude-connect', body); if (action === 'cancel') await loadSettings(); ccShow(c); if (action === 'start') ccPoll(); }
+  catch (e) { if ($('ccErr')) $('ccErr').textContent = e.message; else ccShow({ step:'error', error:e.message }); }
+}
+function ccShow(c) {
+  const was = S.cc || {}; S.cc = c;
+  if (S.pick === 'claude_code' && (was.step !== c.step || was.url !== c.url || was.error !== c.error)) pickProv('claude_code');
+}
+async function ccPoll() {
+  clearTimeout(S.ccT); let c;
+  try { c = await api('/api/claude-connect'); } catch (e) { c = S.cc; }
+  if (c.step === 'done') { S.cc = { step:'idle' }; await loadSettings(); if ($('settings').style.display === 'flex' && S.pick === 'claude_code') renderProvs('claude_code'); return; }
+  if (c.step === 'error') await loadSettings();
+  ccShow(c); if (c.step === 'installing' || c.step === 'login') S.ccT = setTimeout(ccPoll, 1200);
+}
 function pickProv(id) {
   S.pick = id; const st = S.ai, p = st.providers.find(x => x.id === id);
   document.querySelectorAll('#provList label').forEach(l => l.classList.toggle('on', l.dataset.id === id));
   $('provHelp').innerHTML = HELP[id](st);
   $('keyRow').style.display = p.needs_key ? '' : 'none'; $('keyIn').value = ''; $('keyIn').placeholder = p.has_key ? 'Key saved (paste a new one to replace it)' : 'API key';
-  $('modelRow').style.display = id === 'claude_code' && !st.claude_cli ? 'none' : ''; $('modelIn').value = p.model || ''; $('modelIn').placeholder = id === 'claude_code' ? 'Model (empty: your Claude Code default)' : 'Model';
+  const off = id === 'claude_code' && !p.ready; $('modelRow').style.display = off ? 'none' : ''; $('useBtn').style.display = off ? 'none' : ''; $('modelIn').value = p.model || ''; $('modelIn').placeholder = id === 'claude_code' ? 'Model (empty: your Claude Code default)' : 'Model';
 }
 async function openConnect() {
-  await loadSettings(); const st = S.ai;
-  $('provList').innerHTML = st.providers.map(p => `<label data-id="${p.id}" onclick="pickProv('${p.id}')"><input type="radio" name="prov" ${p.id === (st.provider || st.chosen || 'claude_code') ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${p.id === 'claude_code' ? 'Pro or Max plan, through Claude Code' : p.needs_key ? 'your own API key' : ''}</small></span><span class="ok">${p.ready ? '✓ ready' : ''}</span></label>`).join('');
-  pickProv(st.provider || st.chosen || 'claude_code'); $('settings').style.display = 'flex';
+  await loadSettings(); renderProvs(S.ai.provider || S.ai.chosen || 'claude_code'); $('settings').style.display = 'flex'; ccPoll();
+}
+function renderProvs(id) {
+  const st = S.ai;
+  $('provList').innerHTML = st.providers.map(p => `<label data-id="${p.id}" onclick="pickProv('${p.id}')"><input type="radio" name="prov" ${p.id === id ? 'checked' : ''}><span><b>${esc(p.name)}</b><small>${p.id === 'claude_code' ? 'your Pro or Max plan, no API key' : p.needs_key ? 'your own API key' : ''}</small></span><span class="ok">${p.ready ? '✓ ready' : ''}</span></label>`).join('');
+  pickProv(id);
 }
 function closeSettings() { $('settings').style.display = 'none'; }
 async function saveConnect() {

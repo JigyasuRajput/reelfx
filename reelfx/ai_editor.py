@@ -168,7 +168,7 @@ def claude_login():
     cli = claude_cli()
     if not cli:
         return False
-    if cli in _LOGIN and time.time() - _LOGIN[cli][1] < 60:
+    if cli in _LOGIN and time.time() - _LOGIN[cli][1] < (5 if _LOGIN[cli][0] is False else 60):   # logged out: look again soon
         return _LOGIN[cli][0]
     try:
         r = subprocess.run([cli, 'auth', 'status'], capture_output=True, text=True, timeout=20)
@@ -177,6 +177,10 @@ def claude_login():
         ok = None
     _LOGIN[cli] = (ok, time.time())
     return ok
+
+
+def forget_login():
+    _LOGIN.clear()
 
 
 def ready(p):
