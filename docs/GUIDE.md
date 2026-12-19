@@ -203,6 +203,14 @@ irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex
 
 It clones reelfx to `~\reelfx`, installs Git, Python, Node and FFmpeg with winget if they're missing, downloads whisper.cpp's Windows build into `~\.reelfx\whisper`, makes the Python venv, puts `reelfx` on your PATH (`~\.reelfx\bin`), links the agent skills and downloads a Whisper model. Open a new terminal afterwards so the PATH change applies. `reelfx`, the app and the MCP server work the same as on a Mac.
 
+**Updates.** When there is a newer reelfx on GitHub, the app shows **Update available** at the top: it lists what is new, and **Update now** gets it, restarts the app and reloads the page. If the new version doesn't start, the old one is put back. Your projects and settings live in `~/.reelfx` and are not touched. In a terminal:
+
+```bash
+reelfx update
+```
+
+`reelfx update --check` only lists what is new. The app asks GitHub when it opens and every few hours; set `REELFX_NO_UPDATE_CHECK=1` to turn that off. Copies on your own branch are left alone. A copy from before this button needs the install command above once more.
+
 Requirements: Python 3.10+, Node 18+ (for `npx`), ffmpeg, whisper.cpp with a model, and optionally mflux for world swap.
 
 ```bash

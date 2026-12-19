@@ -56,7 +56,7 @@ Then start the editor (on Windows, in a new terminal):
 reelfx app
 ```
 
-<sub>It installs what's missing (FFmpeg, whisper.cpp, Node; on Windows also Git and Python) with Homebrew or winget, and downloads a Whisper model once (~1.6 GB). Windows support is new: tell us what breaks. Details: [install by hand](docs/GUIDE.md#install-macos-and-windows).</sub>
+<sub>It installs what's missing (FFmpeg, whisper.cpp, Node; on Windows also Git and Python) with Homebrew or winget, and downloads a Whisper model once (~1.6 GB). When a new version is out, the app shows **Update available**: one click gets it. Windows support is new: tell us what breaks. Details: [install by hand](docs/GUIDE.md#install-macos-and-windows).</sub>
 
 ## Three ways to edit
 

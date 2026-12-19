@@ -329,6 +329,9 @@
   @media (prefers-reduced-motion:reduce) { .spin { animation-duration:4s; } }
   .modal p.ccl { margin:0 0 7px; } .ccl a { color:var(--text); } .ccr { display:flex; gap:7px; margin-bottom:9px; } .ccr input { flex:1; min-width:0; } .ccgo { display:flex; width:100%; justify-content:center; height:38px; margin-top:11px; }
   .ccerr { color:var(--err); margin-bottom:8px; overflow-wrap:anywhere; } .ccerr:empty { display:none; }
+  #upBtn { color:var(--text); border-color:var(--line2); white-space:nowrap; } #upBtn i { font-style:normal; }
+  @media (max-width: 760px) { .top #upBtn span:last-child { display:inline; } #upBtn i { display:none; } body.has-update .brand { font-size:0; gap:0; } body.has-update .modeSeg button { white-space:nowrap; } }
+  .upl { margin:4px 0 14px 17px; color:var(--text); font-size:13px; line-height:1.45; max-height:40vh; overflow:auto; } .upl li { margin:5px 0; overflow-wrap:anywhere; }
   .modal { position:fixed; inset:0; background:#000b; backdrop-filter:blur(4px); display:none; align-items:center; justify-content:center; z-index:10; }
   .modal .box { width:420px; background:var(--surface); border:1px solid var(--line2); border-radius:14px; padding:22px; box-shadow:0 30px 80px #000c; }
   .modal h3 { font-size:16px; font-weight:650; letter-spacing:-0.02em; }
@@ -343,6 +346,7 @@
   <div class="crumb"><span>/</span><b id="projName">New project</b></div>
   <div class="sp"></div>
   <div class="seg modeSeg" id="modeSeg"><button data-m="ai" onclick="setMode('ai')">✦ AI</button><button data-m="manual" onclick="setMode('manual')">Manual</button></div>
+  <button class="chip-status" id="upBtn" onclick="openUpdate()" style="display:none"><span class="dot on"></span><span>Update<i> available</i></span></button>
   <button class="chip-status" id="aiChip" onclick="openConnect()"><span class="dot" id="claudeDot"></span><span id="claudeTxt">Connect an AI</span></button>
   <button class="btn settingsBtn" onclick="document.body.classList.toggle('show-settings')">Edit &amp; effects</button>
   <button class="btn" id="pvTopBtn" onclick="previewVideo()" disabled>▶ Preview</button>
@@ -495,6 +499,8 @@
   <div id="modelRow" style="margin-top:8px"><input type="text" id="modelIn" placeholder="Model"></div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Close</button><button class="btn primary" id="useBtn" onclick="saveConnect()">Save &amp; use</button></div>
 </div></div>
+
+<div class="modal" id="update" role="dialog" aria-modal="true" aria-labelledby="upT"><div class="box"><h3 id="upT">A new reelfx is ready</h3><div id="upBody"></div></div></div>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -1229,10 +1235,38 @@ async function saveConnect() {
   closeSettings();
 }
 
+// Update: the app looks at GitHub by itself; one click gets the new version, restarts the app and reloads this page
+async function checkUpdate() {
+  clearTimeout(S.upT); let u;
+  try { u = await api('/api/update'); } catch (e) { S.upT = setTimeout(checkUpdate, 60000); return; }
+  S.up = u; $('upBtn').style.display = u.available ? '' : 'none'; document.body.classList.toggle('has-update', u.available);
+  if (u.step === 'updating' || u.step === 'restarting') { $('update').style.display = 'flex'; showUpdate(); followUpdate(u.boot); return; }
+  S.upT = setTimeout(checkUpdate, u.checking ? 2000 : 3600000);
+}
+function showUpdate(step) {
+  const u = S.up; step = step || u.step;
+  if (step === 'updating' || step === 'restarting') { $('upBody').innerHTML = `<div class="cc" role="status" style="margin-top:12px"><i class="spin"></i><span><b>${step === 'updating' ? 'Getting the new version' : 'Starting the new version'}</b>This page reloads by itself. Keep it open.</span></div>`; return; }
+  $('upBody').innerHTML = (step === 'error' ? `<div class="ccerr" role="alert" style="margin-top:8px">${esc(u.error || 'That did not work.')}</div>` : '') + '<p>What is new:</p><ul class="upl">' + u.news.map(t => `<li>${esc(t)}</li>`).join('') + (u.more ? `<li>and ${u.more} more</li>` : '') + '</ul>'
+    + (S.project ? '<p>The page reloads after the update and this edit closes, so export it first if you want to keep it.</p>' : '')
+    + `<div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" onclick="$('update').style.display='none'">Later</button><button class="btn primary" id="upGo" onclick="doUpdate()">${step === 'error' ? 'Try again' : 'Update now'}</button></div>`;
+}
+function openUpdate() { showUpdate(); $('update').style.display = 'flex'; $('upGo').focus(); }
+async function doUpdate() {
+  const boot = S.up.boot; clearTimeout(S.upT); showUpdate('updating');
+  try { await api('/api/update', {}); } catch (e) { S.up.error = e.message; showUpdate('error'); return; }
+  followUpdate(boot);
+}
+async function followUpdate(boot) {
+  let u = null; try { u = await api('/api/update'); } catch (e) {}          // no answer: it is restarting
+  if (u && u.boot !== boot) { location.reload(); return; }
+  if (u) { S.up = u; showUpdate(); if (u.step === 'error') return; }
+  S.upT = setTimeout(() => followUpdate(boot), 1000);
+}
+
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => { document.body.dataset.view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.v === 'stage') setTimeout(drawTl, 30); });
 window.addEventListener('resize', () => drawTl());
-setMode(S.mode); loadTemplates(); loadSettings(); loadMusic(); renderFx(); renderSegs(); drawTl();
+setMode(S.mode); loadTemplates(); loadSettings(); loadMusic(); renderFx(); renderSegs(); drawTl(); checkUpdate();
 </script>
 </body>
 </html>
