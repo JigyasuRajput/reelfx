@@ -42,6 +42,9 @@ jobs:
       - name: doctor
         shell: cmd
         run: bin\reelfx.cmd doctor
+      - name: reelfx update (an older copy gets the newest version)
+        shell: bash
+        run: bash .github/test-update.sh "$PWD/.venv/Scripts/python.exe"
       - name: Merge two clips
         shell: cmd
         run: bin\reelfx.cmd merge clip.mp4 clip.mp4 -o joined.mp4 --crossfade 0.3
@@ -101,6 +104,8 @@ jobs:
           ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i speech.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4
       - name: doctor
         run: bin/reelfx doctor
+      - name: reelfx update (an older copy gets the newest version)
+        run: bash .github/test-update.sh "$PWD/.venv/bin/python"
       - name: Merge two clips
         run: bin/reelfx merge clip.mp4 clip.mp4 -o joined.mp4 --crossfade 0.3
       - name: From a link (the test clip served on this machine)

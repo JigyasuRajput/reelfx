@@ -277,7 +277,13 @@ def main(argv=None):
     d = sub.add_parser('doctor', help='check ffmpeg, node, whisper, model, HyperFrames')
     d.add_argument('--fix', action='store_true', help='download a Whisper model if none is found')
 
+    up = sub.add_parser('update', help='get the newest reelfx from GitHub')
+    up.add_argument('--check', action='store_true', help='only say what is new')
+
     a = ap.parse_args(argv)
+    if a.cmd == 'update':
+        from . import update
+        return update.main(a.check)
     from . import fetch
     if a.cmd == 'fetch':
         print(fetch.download(a.url, os.path.abspath(a.output_dir)) if a.output_dir else fetch.cached(a.url)); return

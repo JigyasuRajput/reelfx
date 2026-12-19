@@ -197,6 +197,9 @@ def update(j, log):
 
 
 def new_job(kind, pid, args, out=None, after=None, env=None, work=None, before=None):
+    from .. import update as updates                       # (`update` here is the job's progress)
+    if updates.busy():
+        raise ValueError('reelfx is updating. Try again in a moment.')
     jid = uuid.uuid4().hex[:12]
     log = os.path.join(project_dir(pid), f'job_{jid}.log')
     JOBS[jid] = dict(id=jid, kind=kind, project=pid, status='running', progress=2, stage='Starting', out=out)
@@ -379,6 +382,9 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/claude-connect':
                 from .. import claude_connect
                 return self.send_json(claude_connect.state())
+            if p == '/api/update':                              # is there a newer reelfx? (looks in the background)
+                from .. import update as updates
+                return self.send_json(updates.state())
             return self.send_json({'error': 'not found'}, 404)
         except ValueError as e:
             return self.send_json({'error': str(e)}, 400)
@@ -395,6 +401,12 @@ class H(BaseHTTPRequestHandler):
         if not self.ours():
             return self.send_json({'error': 'Only the reelfx page can do that.'}, 403)
         try:
+            if p == '/api/update':                                  # the Update button
+                from .. import update as updates
+                try:
+                    return self.send_json(updates.start(restart, lambda: any(j['status'] == 'running' for j in JOBS.values())))
+                except ValueError as e:
+                    return self.send_json({'error': str(e)}, 400)
             if p == '/api/upload':                                  # raw body = the video file
                 name = re.sub(r'[^\w.\-]+', '_', parse_qs(u.query).get('name', ['clip.mp4'])[0])[-80:] or 'clip.mp4'
                 pid = uuid.uuid4().hex[:12]
@@ -648,9 +660,18 @@ class H(BaseHTTPRequestHandler):
             return self.send_json({'error': f'{type(e).__name__}: {e}'}, 400)
 
 
+SERVER = {}
+
+
+def restart():
+    """Stop serving; main() then starts the app again on the same port, with the new code."""
+    SERVER['again'] = True
+    SERVER['srv'].shutdown()
+
+
 def main(port=8765, open_browser=True):
     os.makedirs(PROJ, exist_ok=True); os.makedirs(PREV, exist_ok=True)
-    srv = ThreadingHTTPServer(('127.0.0.1', port), H)
+    srv = SERVER['srv'] = ThreadingHTTPServer(('127.0.0.1', port), H)
     url = f'http://127.0.0.1:{port}'
     print(f'reelfx app running at {url}  (Ctrl+C to stop)', flush=True)
     if open_browser:
@@ -663,3 +684,13 @@ def main(port=8765, open_browser=True):
         for j in JOBS.values():                            # jobs run in their own process groups: end them with the app
             if j['status'] == 'running':
                 stop(j)
+    if SERVER.get('again'):
+        srv.server_close()
+        print('reelfx: updated, starting again', flush=True)
+        cmd = SELF + ['app', '--port', str(port), '--no-browser']
+        if os.name != 'nt':
+            os.execv(cmd[0], cmd)
+        try:                                               # Windows can't swap a program in place: this one waits for the new one
+            sys.exit(subprocess.call(cmd))
+        except KeyboardInterrupt:
+            pass
