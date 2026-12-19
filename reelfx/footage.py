@@ -4,9 +4,13 @@ An edit is a folder in ~/.reelfx/edits/<id>/ with edit.json and one folder per c
   clips/<id>/source.mov   your file, copied as it is (the one you dropped is never touched or renamed)
              proxy.mp4    a light copy every browser can play and jump around in
              poster.jpg, strip.jpg (12 frames side by side, for looking through a clip by moving over it)
+             film.jpg, wave.json   frames (10 in a row) and loudness (25 a second) for the timeline
              words_src.json, marks.json   what is said, and the parts worth knowing: best line, repeats, long pauses
+edit.json also holds the timeline, a short list of pieces (seconds of the clip's own time):
+  main   [{id, clip, in, out}]        "Your video": one after the other, no gaps
+  over   [{id, clip, in, out, at}]    "B-roll": covers the video from second `at`, silent unless mute is false
 One clip at a time is prepared in the background; the page reads edit.json as it fills in."""
-import json, os, queue, re, shutil, subprocess, threading, time, uuid
+import json, math, os, queue, re, shutil, subprocess, threading, time, uuid
 from . import brain
 from .util import probe, log
 
@@ -94,7 +98,67 @@ def opened(eid):
         for c in e['clips']:
             if c['state'] in ('waiting', 'preparing', 'listening') and not c.get('removed'):
                 prepare_soon(eid, c['id'])
-    return dict(e, clips=[dict(c, marks=marks(eid, c['id'])) for c in e['clips'] if not c.get('removed')])
+            elif c.get('playable') and 'film' not in c and not c.get('removed'):      # added before there was a timeline
+                prepare_soon(eid, c['id'])
+    return dict(e, timeline=clean(e, e.get('timeline')), clips=[dict(c, marks=marks(eid, c['id'])) for c in e['clips'] if not c.get('removed')])
+
+
+SHAPES = ('9:16', '4:5', '1:1', '16:9')
+SHORTEST, PICTURE_MAX, PIECES = 0.1, 600, 600
+
+
+def clean(e, tl):
+    """A timeline that can be played: only clips that are here, and only seconds they have."""
+    here = {c['id']: c for c in e['clips'] if not c.get('removed')}
+    tl = tl if isinstance(tl, dict) else {}
+    seen = set()
+
+    def num(v):
+        try:
+            v = float(v)
+        except ValueError:
+            v = math.nan
+        if not math.isfinite(v):
+            raise ValueError('That timeline has a time that is not a number.')
+        return v
+
+    def row(name):
+        out = []
+        for p in (tl.get(name) or [])[:PIECES]:
+            c = here.get(p.get('clip'))
+            if not c:
+                continue
+            end = c['dur'] if c['kind'] == 'video' else PICTURE_MAX
+            a, b = max(0.0, num(p['in'])), min(end, num(p['out']))
+            if b - a < SHORTEST:
+                continue
+            i = str(p.get('id') or '')
+            i = i if re.fullmatch(r'[0-9a-f]{12}', i) and i not in seen else uuid.uuid4().hex[:12]
+            seen.add(i)
+            q = dict(id=i, clip=c['id'], **{'in': round(a, 3), 'out': round(b, 3)})
+            if name == 'over':
+                q['at'] = round(max(0.0, num(p.get('at') or 0)), 3)
+            if isinstance(p.get('mute'), bool):
+                q['mute'] = p['mute']
+            if p.get('fit') == 'whole':
+                q['fit'] = 'whole'
+            out.append(q)
+        return out
+    return dict(main=row('main'), over=sorted(row('over'), key=lambda p: p['at']), shape=tl.get('shape') if tl.get('shape') in SHAPES else None)
+
+
+def arrange(eid, tl):
+    """Save the timeline."""
+    with LOCK:
+        e = load(eid)
+        if not isinstance(tl, dict):                       # never wipe a saved one by accident
+            raise ValueError('That timeline is not complete.')
+        try:
+            e['timeline'] = clean(e, tl)
+        except (TypeError, KeyError, AttributeError):
+            raise ValueError('That timeline is not complete.')
+        save(e)
+        return e['timeline']
 
 
 def rename(eid, name, cid=None):
@@ -229,6 +293,31 @@ def pictures(d, c, src):
         yield dict(strip=True, playable=True)
 
 
+def film(d, c):
+    """What the timeline draws: film.jpg (a frame a second, 120 at most, 10 in a row) and wave.json (0-100, 25 a second)."""
+    import numpy as np
+    dur = max(probe(f'{d}/proxy.mp4')['dur'], 0.1)
+    n = min(120, max(1, math.ceil(dur)))
+    ff('-i', f'{d}/proxy.mp4', '-an', '-frames:v', 1, '-vf', f'fps={n / dur:.5f},scale=-2:120,tpad=stop_mode=clone:stop=10,tile=10x{math.ceil(n / 10)}', '-q:v', 5, '-update', 1, f'{d}/film.jpg')
+    wave = []
+    if c['audio']:
+        raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', f'{d}/proxy.mp4', '-vn', '-ac', '1', '-ar', '8000', '-f', 's16le', '-'], capture_output=True, check=True).stdout
+        a = np.abs(np.frombuffer(raw[:len(raw) // 2 * 2], np.int16).astype(np.float32)) / 32768
+        a = a[:len(a) // 320 * 320].reshape(-1, 320).max(axis=1) if len(a) >= 320 else a[:0]
+        wave = [int(v) for v in np.minimum(a ** 0.6 * 100, 100)]
+    with open(f'{d}/wave.json', 'w') as f:
+        json.dump(wave, f, separators=(',', ':'))
+    return n
+
+
+def draw_film(eid, cid, d, c):
+    try:
+        n = film(d, c)
+    except Exception as x:                                 # the timeline shows the cover picture instead
+        log('footage:', x); n = 0
+    change(eid, cid, film=n)
+
+
 def listen(d, c):
     """What is said in the clip -> words ([] for silence, music or noise)."""
     from . import prep
@@ -268,6 +357,8 @@ def prepare(eid, cid):
     c, d = clip_of(load(eid), cid), folder(eid, cid)
     if c.get('removed'):
         return
+    if c['state'] == 'ready':                              # only its pictures for the timeline are missing
+        return draw_film(eid, cid, d, c)
     change(eid, cid, state='preparing')
     try:
         for done in pictures(d, c, os.path.join(d, c['file'])):
@@ -277,6 +368,7 @@ def prepare(eid, cid):
         return change(eid, cid, state='error', error='reelfx could not read this file.')
     if c['kind'] == 'picture':
         return change(eid, cid, state='ready')
+    draw_film(eid, cid, d, c)
     change(eid, cid, state='listening')
     try:
         ws = listen(d, c)
