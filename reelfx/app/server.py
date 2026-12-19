@@ -376,6 +376,9 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/settings':
                 from .. import ai_editor
                 return self.send_json(ai_editor.status())
+            if p == '/api/claude-connect':
+                from .. import claude_connect
+                return self.send_json(claude_connect.state())
             return self.send_json({'error': 'not found'}, 404)
         except ValueError as e:
             return self.send_json({'error': str(e)}, 400)
@@ -625,6 +628,14 @@ class H(BaseHTTPRequestHandler):
                 if o.get('provider') or 'key' in o or 'model' in o:
                     ai_editor.save(o.get('provider'), o.get('key'), o.get('model'))
                 return self.send_json(ai_editor.status())
+            if p == '/api/claude-connect':                          # install Claude Code if needed, then its login, without a terminal
+                from .. import claude_connect
+                o = self.body()
+                act = {'start': claude_connect.start, 'cancel': claude_connect.cancel, 'code': lambda: claude_connect.code(o.get('code'))}[o['action']]
+                try:
+                    return self.send_json(act())
+                except ValueError as e:
+                    return self.send_json({'error': str(e)}, 400)
             if p.startswith('/api/job/') and p.endswith('/cancel'):
                 j = JOBS.get(p.split('/')[3])
                 if j and j['status'] == 'running':

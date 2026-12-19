@@ -77,7 +77,7 @@ Everything runs on your machine. Projects live in `~/.reelfx/projects`, and temp
 
 | Option | What you need |
 |---|---|
-| **Claude (your subscription)** | The [Claude Code](https://claude.com/claude-code) command-line tool, installed and logged in once with your Pro or Max plan (`curl -fsSL https://claude.ai/install.sh \| bash` on macOS, `irm https://claude.ai/install.ps1 \| iex` on Windows, then run `claude` and log in). The Claude desktop app alone is not enough: its built-in Claude Code only works inside the app. reelfx runs Claude Code on your own login: no API key, nothing extra to pay. The Connect dialog says if it's missing or logged out |
+| **Claude (your subscription)** | Press **Connect Claude** and log in with your Pro or Max plan on the page that opens. reelfx installs [Claude Code](https://claude.com/claude-code), Anthropic's free tool, first if it is missing. The login stays in Claude Code; reelfx never sees your password. No API key, nothing extra to pay. The Claude desktop app alone is not enough. By hand: `curl -fsSL https://claude.ai/install.sh \| bash` on macOS, `irm https://claude.ai/install.ps1 \| iex` on Windows, then `claude auth login` |
 | **Claude API key** | a key from console.anthropic.com, or `ant auth login` once, or `ANTHROPIC_API_KEY` |
 | **OpenAI** | a key from platform.openai.com (default model `gpt-5`, change it in the dialog) |
 | **Google Gemini** | a key from aistudio.google.com (default `gemini-2.5-flash`) |
