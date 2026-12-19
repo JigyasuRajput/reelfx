@@ -319,6 +319,20 @@ class H(BaseHTTPRequestHandler):
         try:
             if p in ('/', '/index.html'):
                 return self.send_file(os.path.join(STATIC, 'index.html'))
+            if p == '/editor':                                  # the new editor (being built: clips first)
+                return self.send_file(os.path.join(STATIC, 'editor.html'))
+            if p == '/api/edits':
+                from .. import footage
+                return self.send_json(footage.edits())
+            if p == '/api/edit':
+                from .. import footage
+                return self.send_json(footage.opened(parse_qs(u.query).get('id', [''])[0]))
+            if p.startswith('/clip/'):                          # /clip/<edit>/<clip>/proxy.mp4 | poster.jpg | strip.jpg
+                from .. import footage
+                eid, cid, name = (p[len('/clip/'):].split('/') + ['', ''])[:3]
+                if name not in ('proxy.mp4', 'poster.jpg', 'strip.jpg'):
+                    return self.send_json({'error': 'not found'}, 404)
+                return self.send_file(os.path.join(footage.folder(eid, cid), name))
             if p.startswith('/static/'):
                 return self.send_file(os.path.join(STATIC, os.path.basename(p)))
             if p == '/api/templates':
@@ -417,6 +431,23 @@ class H(BaseHTTPRequestHandler):
                 meta = dict(id=pid, file=name, w=w, h=h, duration=dur, created=time.time())
                 json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                 return self.send_json(dict(meta, url=f'/files/{pid}/{name}'))
+            if p == '/api/edit/clip':                               # raw body = one dropped file
+                from .. import footage
+                q = parse_qs(u.query)
+                name = os.path.basename(q.get('name', [''])[0].replace('\\', '/'))[-120:]
+                return self.send_json(footage.add(q.get('id', [''])[0], name, self.rfile.read, int(self.headers.get('Content-Length') or 0)))
+            if p.startswith('/api/edit/'):
+                from .. import footage
+                o = self.body(); do = p.rsplit('/', 1)[1]
+                if do == 'new':
+                    return self.send_json(footage.new())
+                if do == 'rename':
+                    footage.rename(o['id'], o.get('name'), o.get('clip'))
+                elif do in ('remove', 'restore'):
+                    footage.remove(o['id'], o['clip'], back=do == 'restore')
+                else:
+                    return self.send_json({'error': 'not found'}, 404)
+                return self.send_json(footage.opened(o['id']))
             if p == '/api/fetch':                                   # a link (YouTube, a podcast...) -> a new project, like an upload
                 from .. import fetch
                 url = str(self.body().get('url') or '').strip()
@@ -645,7 +676,7 @@ class H(BaseHTTPRequestHandler):
                 return self.send_json(j or {})
             return self.send_json({'error': 'not found'}, 404)
         except (ValueError, KeyError, FileNotFoundError) as e:
-            return self.send_json({'error': f'{type(e).__name__}: {e}'}, 400)
+            return self.send_json({'error': str(e) if p.startswith('/api/edit/') and isinstance(e, ValueError) else f'{type(e).__name__}: {e}'}, 400)
 
 
 def main(port=8765, open_browser=True):
