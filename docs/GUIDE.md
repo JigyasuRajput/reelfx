@@ -91,7 +91,16 @@ On a 9:16 video the apps cover parts of the picture with their own buttons and t
 
 ### New editor (in progress)
 
-Open http://127.0.0.1:8765/editor and drop all your clips at once: talking, screen recordings, random shots, pictures. Each one shows its real picture (move over it to look through it) and gets a name from the first words said in it; your own files are never renamed or changed. reelfx marks the line that would open a video best, words said twice and long pauses; press one to play it. Click a name to change it. This is the first step: putting clips on a timeline and exporting come next, so for finished videos use the main page.
+Open http://127.0.0.1:8765/editor and drop all your clips at once: talking, screen recordings, random shots, pictures. Each one shows its real picture (move over it to look through it) and gets a name from the first words said in it; your own files are never renamed or changed. reelfx marks the line that would open a video best, words said twice and long pauses; press one to play it. Click a name to change it.
+
+**The timeline** is at the bottom. Press **+** on a clip, drag it down, or press **Add all clips**.
+- **Your video** plays one piece after the other and closes every gap by itself. Drag a piece to move it, drag its edges to trim it, press **Split** (or S) to cut it at the white line.
+- **B-roll** covers your video while the voice keeps going. Drop a clip on that row; it stays on the same moment when you change what is before it.
+- **Cut pauses and repeats** takes out the long silences and the words said twice. A round **+** on a cut brings back what was cut there.
+- **Undo** takes back every change on the timeline. Nothing you cut is lost: your clips stay whole.
+- **Shape** is the shape of the finished video. A clip of another shape fills the frame, or press **Show it whole** to see all of it over a blurred copy.
+
+Keys: space plays, S splits, Delete removes, arrows move one frame (Shift: a second), Alt + arrows move the picked piece, Cmd/Ctrl + Z is undo, Cmd/Ctrl + scroll zooms. It is saved as you go. Exporting from here comes next, so for finished videos use the main page.
 
 ### Several clips
 

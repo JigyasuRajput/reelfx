@@ -330,10 +330,10 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/edit':
                 from .. import footage
                 return self.send_json(footage.opened(parse_qs(u.query).get('id', [''])[0]))
-            if p.startswith('/clip/'):                          # /clip/<edit>/<clip>/proxy.mp4 | poster.jpg | strip.jpg
+            if p.startswith('/clip/'):                          # /clip/<edit>/<clip>/proxy.mp4 | poster.jpg | ...
                 from .. import footage
                 eid, cid, name = (p[len('/clip/'):].split('/') + ['', ''])[:3]
-                if name not in ('proxy.mp4', 'poster.jpg', 'strip.jpg'):
+                if name not in ('proxy.mp4', 'poster.jpg', 'strip.jpg', 'film.jpg', 'wave.json'):
                     return self.send_json({'error': 'not found'}, 404)
                 return self.send_file(os.path.join(footage.folder(eid, cid), name))
             if p.startswith('/static/'):
@@ -453,6 +453,8 @@ class H(BaseHTTPRequestHandler):
                 o = self.body(); do = p.rsplit('/', 1)[1]
                 if do == 'new':
                     return self.send_json(footage.new())
+                if do == 'timeline':
+                    return self.send_json(footage.arrange(o['id'], o.get('timeline')))
                 if do == 'rename':
                     footage.rename(o['id'], o.get('name'), o.get('clip'))
                 elif do in ('remove', 'restore'):
