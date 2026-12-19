@@ -89,6 +89,10 @@ Keys are saved only on your computer (`~/.reelfx/config.json`, readable only by 
 
 On a 9:16 video the apps cover parts of the picture with their own buttons and text. Every template keeps its text out of them: captions sit above the username and caption area and clear of the like / comment / share column, and big words stay below the top bar. Press **Safe zones** under the player to see them over your video (red: always covered, yellow: covered only when a viewer expands the caption). Every build checks the real position of every piece of text (HyperFrames' layout check) and lists anything in the red; the snapshots folder gets a `safe-zones.jpg` with the zones painted on, and agents get the same picture and list from `preview`.
 
+### New editor (in progress)
+
+Open http://127.0.0.1:8765/editor and drop all your clips at once: talking, screen recordings, random shots, pictures. Each one shows its real picture (move over it to look through it) and gets a name from the first words said in it; your own files are never renamed or changed. reelfx marks the line that would open a video best, words said twice and long pauses; press one to play it. Click a name to change it. This is the first step: putting clips on a timeline and exporting come next, so for finished videos use the main page.
+
 ### Several clips
 
 Drop several clips at once (or pick them together) and the app lists them: put them in order, tick **Crossfade** if you want soft joins, and press **Join clips**. They become one video (one size, frame rate and sound; a clip of another shape sits whole over a blurred copy of itself, a clip with no sound gets silence), and you edit it like any other. The timeline marks where each clip starts.
