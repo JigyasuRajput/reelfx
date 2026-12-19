@@ -31,7 +31,13 @@ if (-not $D -or -not (Test-Path (Join-Path $D 'bin\reelfx.cmd'))) {
   if (Test-Path (Join-Path $R '.git')) { Write-Host "updating $R"; git -C $R pull --ff-only -q }
   else { Write-Host "downloading reelfx -> $R"; git clone -q --depth 1 https://github.com/igennova/reelfx.git $R }
   if (-not (Test-Path (Join-Path $R 'install.ps1'))) { throw "Could not download reelfx into $R." }
-  & (Join-Path $R 'install.ps1'); return
+  # Windows blocks .ps1 files by default ("running scripts is disabled on this system"), so allow them for this one run only.
+  # It changes no setting on the PC.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $R 'install.ps1')
+  if ($LASTEXITCODE -ne 0) {
+    throw "reelfx was not installed; the reason is printed above. If it says running scripts is disabled, this PC's administrator has locked that setting: ask them to allow scripts."
+  }
+  Refresh-Path; return
 }
 
 # System tools.
