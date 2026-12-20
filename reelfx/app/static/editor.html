@@ -10,7 +10,7 @@
   * { box-sizing:border-box; margin:0; padding:0; }
   html, body { height:100%; }
   body { background:var(--bg); color:var(--text); font:14px/1.45 var(--font); -webkit-font-smoothing:antialiased; display:flex; flex-direction:column; overflow:hidden; }
-  button, input { font:inherit; color:inherit; } button { background:none; border:0; cursor:pointer; text-align:left; } a { color:inherit; }
+  button, input, textarea { font:inherit; color:inherit; } button { background:none; border:0; cursor:pointer; text-align:left; } a { color:inherit; }
   :focus-visible { outline:2px solid #fafafa; outline-offset:2px; }
   [hidden] { display:none !important; }
   ::-webkit-scrollbar { width:8px; } ::-webkit-scrollbar-thumb { background:#2a2a2a; border-radius:8px; }
@@ -79,11 +79,22 @@
   #tempty { position:absolute; inset:0; display:flex; align-items:center; gap:12px; padding:0 16px; color:var(--muted); white-space:nowrap; } #oempty { position:absolute; left:12px; top:0; bottom:0; display:flex; align-items:center; color:var(--faint); font-size:13px; white-space:nowrap; pointer-events:none; }
   .marks li { display:flex; gap:6px; } .marks .btn { flex:none; width:auto; display:block; height:auto; padding:0 13px; }
 
+  .bin .head { padding:10px 12px 8px; } .bin .tabs { padding:0; } #count { margin-left:2px; }
+  #chat { flex:1; min-height:0; overflow:auto; padding:6px 16px 18px; display:flex; flex-direction:column; gap:16px; outline-offset:-2px; } .msg { max-width:100%; overflow-wrap:anywhere; } .msg > p { white-space:pre-wrap; line-height:1.5; } .msg.you { align-self:flex-end; max-width:86%; background:#242424; border-radius:14px 14px 4px 14px; padding:9px 13px; } .msg.bad > p { color:var(--err); } .tok { display:block; margin-top:6px; color:var(--faint); font-size:12px; }
+  .work p { color:var(--muted); } .work .busy { position:relative; inset:auto; width:150px; margin-top:8px; border-radius:2px; overflow:hidden; } .dot { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--best); margin-left:4px; vertical-align:1px; }
+  .hello { margin:auto 0; padding:16px 0; } .hello h3 { font-size:20px; font-weight:650; letter-spacing:-.01em; } .hello p { color:var(--muted); margin:6px 0 16px; max-width:44ch; } .ideas { display:flex; flex-direction:column; align-items:flex-start; gap:8px; margin-bottom:10px; } .ideas .btn { white-space:normal; height:auto; min-height:36px; padding:7px 13px; } .hello .btn.quiet { margin-left:-13px; }
+  .plan { margin-top:10px; background:var(--raised); border:1px solid var(--line2); border-radius:12px; overflow:clip; } .phead { display:flex; gap:10px; align-items:baseline; padding:12px 14px 8px; } .phead b { flex:1; font-size:15px; font-weight:650; } .len { color:var(--muted); font-variant-numeric:tabular-nums; font-size:13px; white-space:nowrap; }
+  .prow { width:100%; display:flex; gap:11px; padding:7px 14px; align-items:flex-start; } .prow:hover { background:#1f1f1f; } .prow:focus-visible { outline-offset:-2px; } .prow > span { flex:1; min-width:0; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden; font-size:13.5px; } .prow small { display:block; color:var(--muted); font-size:12.5px; font-variant-numeric:tabular-nums; } .prow em { font-style:normal; font-weight:600; color:var(--text); } .prow.ov { padding-left:34px; }
+  .th { flex:none; position:relative; width:46px; height:46px; border-radius:6px; overflow:hidden; background:#000; display:flex; align-items:center; justify-content:center; } .th b { position:absolute; flex:none; } .ov .th { width:36px; height:36px; }
+  .left { padding:8px 14px 2px; color:var(--muted); font-size:13px; } .left b { font-weight:600; color:var(--text); } .pend { display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:12px 14px; position:sticky; bottom:-18px; background:var(--raised); } .done { color:var(--best); font-size:13.5px; flex:1; } .plan.small .pend { padding:8px 8px 8px 14px; } .plan.small .len { flex:1; } .plan.small .done { flex:none; } .done.off { color:var(--faint); } .plan.old .phead { color:var(--muted); padding-bottom:0; } .plan.old .pend { padding:4px 4px 6px; }
+  #talk { flex:none; display:flex; gap:8px; align-items:flex-end; padding:12px; border-top:1px solid var(--line); } #say { flex:1; min-width:0; resize:none; background:var(--raised); border:1px solid var(--line2); border-radius:10px; padding:9px 12px; height:40px; line-height:20px; } #say::placeholder { color:var(--faint); } #say:focus { outline:none; border-color:#fafafa; } #talk .btn { height:40px; min-width:62px; text-align:center; }
+  #join { flex:none; display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:12px; border-top:1px solid var(--line); } #join p { width:100%; color:var(--muted); } #join p.bad { color:var(--err); } #join a.btn { display:inline-flex; align-items:center; text-decoration:none; } #jcode { flex:1; min-width:120px; height:34px; background:var(--raised); border:1px solid var(--line2); border-radius:8px; padding:0 10px; }
+
   .empty { flex:1; margin:20px; border:1.5px dashed var(--line2); border-radius:18px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; text-align:center; padding:24px; }
   .empty h1 { font-size:26px; font-weight:650; letter-spacing:-.02em; } .empty p { color:var(--muted); max-width:46ch; margin-bottom:6px; }
   body.over:after { content:"Drop to add"; position:fixed; inset:10px; border:2px solid #fafafa; border-radius:16px; background:#000b; display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:650; z-index:20; pointer-events:none; }
   #toast { position:fixed; left:50%; top:66px; transform:translateX(-50%); background:#fafafa; color:#000; border-radius:10px; padding:9px 10px 9px 15px; display:flex; gap:12px; align-items:center; z-index:15; max-width:min(92vw, 560px); } #toast button { font-weight:650; padding:4px 8px; border-radius:6px; text-decoration:underline; } #toast.bad { background:#3a1111; color:#ffd9d9; border:1px solid #7a2a2a; }
-  @media (max-width:820px) { body { overflow:auto; } html, body { height:auto; min-height:100%; } main { display:flex; flex-direction:column-reverse; } .bin { border-right:0; border-top:1px solid var(--line); } .grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .screen { height:auto; max-height:56vh; } .screen video, .screen img { max-height:56vh; } .view { padding:14px 16px; } #editName { width:130px; } header { gap:6px; } .hide { display:none; } .empty { min-height:70vh; } main { display:contents; } .right { order:1; } #tl { order:2; } .bin { order:3; } #cut { flex:none; height:50vh; padding:10px 16px; } .tabs { padding:8px 16px 0; } .tgrid { grid-template-columns:minmax(0, 1fr); } .tnames { display:none; } .tbar { padding:8px 12px; } #tempty { white-space:normal; } }
+  @media (max-width:820px) { body { overflow:auto; } html, body { height:auto; min-height:100%; } main { display:flex; flex-direction:column-reverse; } .bin { border-right:0; border-top:1px solid var(--line); } .grid { grid-template-columns:repeat(2, minmax(0, 1fr)); } .screen { height:auto; max-height:56vh; } .screen video, .screen img { max-height:56vh; } .view { padding:14px 16px; } #editName { width:130px; } header { gap:6px; } .hide { display:none; } .empty { min-height:70vh; } main { display:contents; } .right { order:1; } #tl { order:2; } .bin { order:3; } #chat { flex:none; max-height:75vh; } #talk, #join { position:sticky; bottom:0; background:var(--surface); z-index:8; } #say { font-size:16px; } #cut { flex:none; height:50vh; padding:10px 16px; } .tabs { padding:8px 16px 0; } .tgrid { grid-template-columns:minmax(0, 1fr); } .tnames { display:none; } .tbar { padding:8px 12px; } #tempty { white-space:normal; } }
   @media (prefers-reduced-motion:reduce) { .busy.any i { animation-duration:5s; } }
 </style>
 </head>
@@ -103,9 +114,12 @@
 </div>
 
 <main id="main" hidden>
-  <section class="bin" aria-label="Your clips">
-    <div class="head"><h2>Your clips</h2><small id="count"></small><span class="sp"></span><button class="btn" data-pick>Add clips</button></div>
+  <section class="bin" aria-label="Your clips and the chat">
+    <div class="head"><div class="tabs"><button id="tabClips" aria-pressed="true">Your clips <small id="count"></small></button><button id="tabTalk" aria-pressed="false">Chat</button></div><span class="sp"></span><button class="btn" data-pick>Add clips</button></div>
     <ul class="grid" id="grid"></ul>
+    <div id="chat" role="log" aria-label="Chat" tabindex="0" hidden></div>
+    <form id="talk" hidden><textarea id="say" rows="1" maxlength="4000" aria-label="What should be made" placeholder="Tell the AI what to make"></textarea><button class="btn main" id="go">Send</button></form>
+    <div id="join" hidden></div>
   </section>
   <section class="right">
     <div class="tabs"><button id="tabClip" aria-pressed="true">This clip</button><button id="tabCut" aria-pressed="false">Your video</button></div>
@@ -136,6 +150,7 @@
 <div id="toast" role="status" hidden></div>
 
 <script src="/static/timeline.js"></script>
+<script src="/static/chat.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -196,7 +211,7 @@ addEventListener('drop', (e) => { if (!isFiles(e)) return; e.preventDefault(); o
 function show(e) {
   S.edit = e; if (!e.clips.some(c => c.id === S.sel)) S.sel = e.clips[0] ? e.clips[0].id : null;
   if (document.activeElement !== $('editName')) $('editName').value = e.name;
-  TL.open(e); draw(); poll();
+  TL.open(e); draw(); CHAT.load(e); poll();
 }
 function poll() {
   clearTimeout(S.pt); if (!S.edit || !S.edit.clips.some(c => BUSY.includes(c.state) || (c.playable && c.film === undefined))) return;
@@ -216,7 +231,7 @@ function about(c) {
 function draw() {
   const has = S.edit && (S.edit.clips.length || S.up.length);
   $('empty').hidden = !!has; $('main').hidden = !has; $('editName').hidden = !has; if (!has) { S.shown = ''; $('view').innerHTML = ''; $('tl').hidden = true; return; }
-  $('count').textContent = S.edit.clips.length ? plural(S.edit.clips.length, 'clip') : '';
+  $('count').textContent = S.edit.clips.length || '';
   const held = document.activeElement && document.activeElement.dataset.c;
   $('grid').innerHTML = S.edit.clips.map(c => {
     const [cls, txt] = about(c), wide = c.w / c.h > 4 / 3;
@@ -279,7 +294,7 @@ function player(c, was) {
   face(); if (was) { v.currentTime = was.t; if (was.on) v.play().catch(() => {}); }
 }
 function toggle() { const v = $('vid'); if (!v) return; S.stop = null; v.paused ? v.play().catch(() => {}) : v.pause(); }
-addEventListener('keydown', (e) => { if (e.key === ' ' && !e.target.closest('input, button, a, select')) { e.preventDefault(); if ($('cut').hidden) toggle(); else TL.T.on ? TL.pause() : TL.play(); } if (e.key === 'Escape') menu(false); });
+addEventListener('keydown', (e) => { if (e.key === ' ' && !e.target.closest('input, button, a, select, textarea')) { e.preventDefault(); if ($('cut').hidden) toggle(); else TL.T.on ? TL.pause() : TL.play(); } if (e.key === 'Escape') menu(false); });
 
 /* ---------- your edits */
 named($('editName'), () => S.edit.name, (name) => api('/api/edit/rename', { id:S.edit.id, name }));
@@ -291,7 +306,7 @@ async function menu(on) {
 }
 $('editsBtn').onclick = () => menu($('edits').hidden);
 addEventListener('click', (e) => { if (!e.target.closest('.menu')) menu(false); });
-TL.setup();
+TL.setup(); CHAT.setup();
 const id = new URLSearchParams(location.search).get('edit');
 if (id) api('/api/edit?id=' + encodeURIComponent(id)).then(show).catch((e) => { history.replaceState(null, '', '/editor'); fail(e); });
 </script>

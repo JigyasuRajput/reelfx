@@ -330,6 +330,9 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/edit':
                 from .. import footage
                 return self.send_json(footage.opened(parse_qs(u.query).get('id', [''])[0]))
+            if p == '/api/edit/chat':
+                from .. import director
+                return self.send_json(director.chat(parse_qs(u.query).get('id', [''])[0]))
             if p.startswith('/clip/'):                          # /clip/<edit>/<clip>/proxy.mp4 | poster.jpg | ...
                 from .. import footage
                 eid, cid, name = (p[len('/clip/'):].split('/') + ['', ''])[:3]
@@ -455,6 +458,10 @@ class H(BaseHTTPRequestHandler):
                     return self.send_json(footage.new())
                 if do == 'timeline':
                     return self.send_json(footage.arrange(o['id'], o.get('timeline')))
+                if do in ('ask', 'rough', 'stop', 'plan'):              # the chat: say what you want, see the plan, make it
+                    from .. import director
+                    return self.send_json({'ask': lambda: director.ask(o['id'], o.get('text'), o.get('timeline')), 'rough': lambda: director.rough(o['id']),
+                                           'stop': lambda: director.stop(o['id']), 'plan': lambda: director.mark(o['id'], o.get('message'), o.get('state'))}[do]())
                 if do == 'rename':
                     footage.rename(o['id'], o.get('name'), o.get('clip'))
                 elif do in ('remove', 'restore'):
