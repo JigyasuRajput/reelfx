@@ -171,14 +171,16 @@ const TL = (() => {
   /* ---------- captions: the lines the export draws (export.py), shown on the video at the white line */
   function caps() {
     clearTimeout(T.ct); const id = T.eid;
-    T.ct = setTimeout(async () => { try { const l = await api('/api/edit/captions?id=' + id); if (T.eid === id) { T.caps = l; capAt(true); } } catch (e) {} }, 120);
+    T.ct = setTimeout(async () => { try { const l = await api('/api/edit/captions?id=' + id); if (T.eid === id) { T.caps = l; capAt(true); CAPS.draw(); } } catch (e) {} }, 120);
   }
   function capAt(force) {
     const box = $('caps'); if (!box || !T.tl) return; const t = T.t, c = T.tl.captions === false ? null : (T.caps || []).find(x => t >= x.t0 && t < x.t1);
-    if (c !== T.capOn || force) { T.capOn = c; box.innerHTML = c ? c.words.map(w => `<span>${esc(w.w)}</span>`).join(' ') : ''; }
-    if (c) box.querySelectorAll('span').forEach((s, i) => s.classList.toggle('on', t >= c.words[i].t - .02));
+    if (box.querySelector('input')) return;                    // a word is being fixed
+    if (c !== T.capOn || force) { T.capOn = c; box.innerHTML = c ? c.words.map(w => `<span class="cw" data-c="${w.c}" data-i="${w.i}" title="Click to fix this word">${esc(w.w)}</span>`).join(' ') : ''; CAPS.now(c); }
+    if (c) box.querySelectorAll('.cw').forEach((s, i) => s.classList.toggle('on', t >= c.words[i].t - .02));
   }
-  function captionsOn(on) { edit(tl => { if (on) delete tl.captions; else tl.captions = false; }); capAt(true); }
+  function captionsOn(on) { edit(tl => { if (on) delete tl.captions; else tl.captions = false; }); capAt(true); CAPS.draw(); }
+  function seek(t) { pause(); mode('cut'); T.t = clamp(t, 0, total()); head(); frame(); reveal(); }
   const RATIO = { '9:16':9 / 16, '4:5':4 / 5, '1:1':1, '16:9':16 / 9 };
   function auto() { const c = T.tl && T.tl.main[0] && clipOf(T.tl.main[0].clip); if (!c) return '9:16'; const r = Math.log(c.w / c.h); return Object.keys(RATIO).sort((a, b) => Math.abs(Math.log(RATIO[a]) - r) - Math.abs(Math.log(RATIO[b]) - r))[0]; }
   const ratio = () => RATIO[T.tl.shape || auto()];
@@ -350,5 +352,5 @@ const TL = (() => {
     pause(); T.sel = null; T.t = 0; T.auto = true; edit(t => Object.assign(t, o)); mode('cut'); frame(); $('tscroll').scrollLeft = 0; return true;
   }
   const uses = (cid) => !!T.tl && T.tl.main.concat(T.tl.over).some(p => p.clip === cid);
-  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC, total, captionsOn, shapeNow:() => T.tl.shape || auto() };
+  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC, total, captionsOn, seek, refreshCaps:caps, shapeNow:() => T.tl.shape || auto() };
 })();

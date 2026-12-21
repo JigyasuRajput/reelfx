@@ -64,11 +64,7 @@ class Reel:
         for c in self.clips:
             ws = []
             if c.get('speech'):
-                try:
-                    with open(os.path.join(footage.folder(e['id'], c['id']), 'words_src.json'), encoding='utf-8') as f:
-                        ws = [dict(w) for w in json.load(f) if w['t1'] > w['t0']]
-                except (OSError, ValueError):
-                    pass
+                ws = [w for w in footage.words(e['id'], c['id']) if w['t1'] > w['t0']]      # with the words you corrected
             gone = [m for m in footage.marks(e['id'], c['id']) if m['type'] == 'retake']
             for k, w in enumerate(ws):
                 w['k'] = k; w['mid'] = (w['t0'] + w['t1']) / 2

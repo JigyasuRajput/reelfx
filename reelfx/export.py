@@ -45,10 +45,7 @@ def starts(tl, exact=False):
 
 
 def words_of(eid, cid):
-    try:
-        return json.load(open(os.path.join(footage.folder(eid, cid), 'words_src.json'), encoding='utf-8'))
-    except (OSError, ValueError):
-        return []
+    return footage.words(eid, cid, captions=True)        # with the words you corrected
 
 
 def said(eid, e, tl, exact=False):
@@ -67,7 +64,7 @@ def said(eid, e, tl, exact=False):
             if not re.search(r'\w', w['w']) or not p['in'] <= (w['t0'] + w['t1']) / 2 < end:
                 continue
             t0, t1 = max(w['t0'], p['in']), min(w['t1'], end)
-            out.append(dict(w=w['w'].strip(), t0=round(a + t0 - p['in'], 3), t1=round(a + max(t1, t0 + 0.05) - p['in'], 3), piece=k))
+            out.append(dict(w=w['w'].strip(), t0=round(a + t0 - p['in'], 3), t1=round(a + max(t1, t0 + 0.05) - p['in'], 3), piece=k, c=p['clip'], i=w['i']))
     return out
 
 
@@ -92,7 +89,7 @@ def captions(eid, e=None, tl=None, exact=False):
         t0 = max(g[0]['t0'] - 0.03, 0)
         t1 = min(g[-1]['t1'] + 0.3, gs[i + 1][0]['t0'] - 0.04) if i + 1 < len(gs) else min(g[-1]['t1'] + 0.5, total)
         if t1 - t0 > 0.05:
-            out.append(dict(t0=round(t0, 3), t1=round(t1, 3), words=[dict(w=w['w'], t=w['t0']) for w in g]))
+            out.append(dict(t0=round(t0, 3), t1=round(t1, 3), words=[dict(w=w['w'], t=w['t0'], c=w['c'], i=w['i']) for w in g]))
     return out
 
 

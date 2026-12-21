@@ -473,6 +473,8 @@ class H(BaseHTTPRequestHandler):
                     from .. import director
                     return self.send_json({'ask': lambda: director.ask(o['id'], o.get('text'), o.get('timeline')), 'rough': lambda: director.rough(o['id']),
                                            'stop': lambda: director.stop(o['id']), 'plan': lambda: director.mark(o['id'], o.get('message'), o.get('state'))}[do]())
+                if do == 'word':                                         # fix a word of the captions
+                    return self.send_json(footage.fix_word(o['id'], o.get('clip'), o.get('i'), o.get('text')))
                 if do in ('export', 'halt', 'reveal'):                   # export the timeline as an MP4, stop it, show it in its folder
                     from .. import export
                     if do == 'export':

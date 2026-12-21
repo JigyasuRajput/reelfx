@@ -6,6 +6,7 @@ An edit is a folder in ~/.reelfx/edits/<id>/ with edit.json and one folder per c
              poster.jpg, strip.jpg (12 frames side by side, for looking through a clip by moving over it)
              film.jpg, wave.json   frames (10 in a row) and loudness (25 a second) for the timeline
              words_src.json, marks.json   what is said, and the parts worth knowing: best line, repeats, long pauses
+             words_fix.json   words you corrected in the captions ({word number: text})
 edit.json also holds the timeline, a short list of pieces (seconds of the clip's own time):
   main   [{id, clip, in, out}]        "Your video": one after the other, no gaps
   over   [{id, clip, in, out, at}]    "B-roll": covers the video from second `at`, silent unless mute is false
@@ -244,6 +245,53 @@ def spoken_name(words):
         if w[-1:] in '.?!' and len(out) > 14:
             return out.rstrip('.')
     return out.rstrip(' ,.;:-')
+
+
+# ---------------------------------------------------------------- what is said, with your fixes
+
+def fixes(eid, cid):
+    """Words you corrected in a clip: {word number: text}; '' takes a word out of the captions. Kept apart, so the heard words stay."""
+    try:
+        return json.load(open(os.path.join(folder(eid, cid), 'words_fix.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+
+
+def words(eid, cid, captions=False):
+    """What is said in a clip ([{w, t0, t1, i}], i = word number), with your fixes. captions: also leave out the words you took out."""
+    try:
+        raw = json.load(open(os.path.join(folder(eid, cid), 'words_src.json'), encoding='utf-8'))
+    except (OSError, ValueError):
+        return []
+    fx, out = fixes(eid, cid), []
+    for i, w in enumerate(raw):
+        t = fx.get(str(i))
+        if t == '' and captions:
+            continue
+        out.append(dict(w, i=i, **({'w': t} if t else {})))
+    return out
+
+
+def fix_word(eid, cid, i, text):
+    """Correct one word (text '' takes it out of the captions; its own text again undoes the fix). -> the text it had before."""
+    text = re.sub(r'\s+', ' ', str(text if text is not None else '')).strip()[:60]
+    with LOCK:
+        clip_of(load(eid), cid)
+        raw = words(eid, cid)
+        if not isinstance(i, int) or not 0 <= i < len(raw):
+            raise ValueError('That word is not in the clip any more.')
+        heard = json.load(open(os.path.join(folder(eid, cid), 'words_src.json'), encoding='utf-8'))[i]['w'].strip()
+        fx = fixes(eid, cid)
+        old = fx.get(str(i), heard)
+        if text == heard:
+            fx.pop(str(i), None)
+        else:
+            fx[str(i)] = text
+        f = os.path.join(folder(eid, cid), 'words_fix.json')
+        with open(f + '.part', 'w', encoding='utf-8') as fh:
+            json.dump(fx, fh, ensure_ascii=False)
+        os.replace(f + '.part', f)
+        return dict(old=old, text=text, heard=heard)
 
 
 # ---------------------------------------------------------------- getting a clip ready

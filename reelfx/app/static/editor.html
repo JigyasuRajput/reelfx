@@ -100,7 +100,11 @@
   #stage { container-type:size; }
   #caps { position:absolute; z-index:4; left:6cqw; right:6cqw; bottom:8cqh; text-align:center; pointer-events:none; text-wrap:balance; font:500 5.185cqw/1.25 "Unbounded", sans-serif; letter-spacing:.005em; color:rgba(255,255,255,.38); text-shadow:0 .045em .27em rgba(0,0,0,.55); }
   #stage[data-shape="9:16"] #caps { left:11.5cqw; right:11.5cqw; bottom:23.5cqh; } #stage[data-shape="16:9"] #caps { font-size:4.444cqh; }
-  #caps span { transition:color .12s; } #caps span.on { color:#fff; }
+  #caps span { transition:color .12s; pointer-events:auto; cursor:text; border-radius:.12em; } #caps span.on { color:#fff; } #caps span:hover { background:rgba(255,255,255,.14); }
+  #caps input, #caplist input { font:inherit; color:#fff; background:rgba(0,0,0,.55); border:1px solid #fafafa; border-radius:.15em; padding:0 .15em; text-align:center; width:auto; }
+  #caplist { flex:1; min-height:0; overflow:auto; padding:4px 16px 20px; } .cnote { color:var(--muted); font-size:13px; margin:6px 0 10px; }
+  .cline { display:flex; gap:10px; align-items:baseline; padding:5px 6px; border-radius:8px; } .cline.on { background:var(--raised); } .ctime { color:var(--faint); font-size:12.5px; font-variant-numeric:tabular-nums; min-width:34px; } .ctime:hover { color:var(--text); }
+  .cline > span { flex:1; line-height:1.9; } .cw { padding:1px 3px; border-radius:5px; } .cw:hover { background:var(--hover); outline:1px solid var(--line2); } .bin.caps #talk, .bin.caps #join { display:none !important; }
   /* export */
   #exp { position:absolute; right:0; top:40px; width:320px; background:var(--raised); border:1px solid var(--line2); border-radius:12px; padding:14px; z-index:6; box-shadow:0 16px 40px #000c; display:flex; flex-direction:column; gap:12px; }
   #exp h3 { font-size:15px; font-weight:650; } #exp .row { display:flex; align-items:center; gap:10px; } #exp .row > span { flex:1; color:var(--muted); } #exp label { display:flex; align-items:center; gap:8px; cursor:pointer; }
@@ -130,9 +134,10 @@
 
 <main id="main" hidden>
   <section class="bin" aria-label="Your clips and the chat">
-    <div class="head"><div class="tabs"><button id="tabClips" aria-pressed="true">Your clips <small id="count"></small></button><button id="tabTalk" aria-pressed="false">Chat</button></div><span class="sp"></span><button class="btn" data-pick>Add clips</button></div>
+    <div class="head"><div class="tabs"><button id="tabClips" aria-pressed="true">Your clips <small id="count"></small></button><button id="tabTalk" aria-pressed="false">Chat</button><button id="tabCaps" aria-pressed="false">Captions</button></div><span class="sp"></span><button class="btn" data-pick>Add clips</button></div>
     <ul class="grid" id="grid"></ul>
     <div id="chat" role="log" aria-label="Chat" tabindex="0" hidden></div>
+    <div id="caplist" aria-label="Captions" hidden></div>
     <form id="talk" hidden><textarea id="say" rows="1" maxlength="4000" aria-label="What should be made" placeholder="Tell the AI what to make"></textarea><button class="btn main" id="go">Send</button></form>
     <div id="join" hidden></div>
   </section>
@@ -167,6 +172,7 @@
 <script src="/static/timeline.js"></script>
 <script src="/static/chat.js"></script>
 <script src="/static/export.js"></script>
+<script src="/static/captions.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const esc = (v) => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -322,7 +328,7 @@ async function menu(on) {
 }
 $('editsBtn').onclick = () => menu($('edits').hidden);
 addEventListener('click', (e) => { if (!e.target.closest('.menu')) menu(false); });
-TL.setup(); CHAT.setup(); EXPORT.setup();
+TL.setup(); CHAT.setup(); EXPORT.setup(); CAPS.setup();
 const id = new URLSearchParams(location.search).get('edit');
 if (id) api('/api/edit?id=' + encodeURIComponent(id)).then(show).catch((e) => { history.replaceState(null, '', '/editor'); fail(e); });
 </script>
