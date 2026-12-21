@@ -9,6 +9,7 @@ An edit is a folder in ~/.reelfx/edits/<id>/ with edit.json and one folder per c
 edit.json also holds the timeline, a short list of pieces (seconds of the clip's own time):
   main   [{id, clip, in, out}]        "Your video": one after the other, no gaps
   over   [{id, clip, in, out, at}]    "B-roll": covers the video from second `at`, silent unless mute is false
+  shape  9:16 | 4:5 | 1:1 | 16:9, or none (the first clip's)    captions  false when turned off (export.py draws them)
 One clip at a time is prepared in the background; the page reads edit.json as it fills in."""
 import json, math, os, queue, re, shutil, subprocess, threading, time, uuid
 from . import brain
@@ -144,7 +145,10 @@ def clean(e, tl):
                 q['fit'] = 'whole'
             out.append(q)
         return out
-    return dict(main=row('main'), over=sorted(row('over'), key=lambda p: p['at']), shape=tl.get('shape') if tl.get('shape') in SHAPES else None)
+    out = dict(main=row('main'), over=sorted(row('over'), key=lambda p: p['at']), shape=tl.get('shape') if tl.get('shape') in SHAPES else None)
+    if tl.get('captions') is False:                        # captions are on unless you turned them off
+        out['captions'] = False
+    return out
 
 
 def arrange(eid, tl):

@@ -55,7 +55,7 @@ const TL = (() => {
     T.dirty = true; if (T.saving) return; T.saving = true;
     while (T.dirty) {
       T.dirty = false;
-      try { await api('/api/edit/timeline', { id:T.eid, timeline:T.tl }); if (T.bad) toast('Saved again.'); T.bad = false; }
+      try { await api('/api/edit/timeline', { id:T.eid, timeline:T.tl }); if (T.bad) toast('Saved again.'); T.bad = false; if (!T.dirty) caps(); }
       catch (e) { if (!T.bad) fail(new Error('Your timeline is not being saved. Is reelfx still running?')); T.bad = T.dirty = true; await new Promise(r => setTimeout(r, 2500)); }
     }
     T.saving = false;
@@ -144,6 +144,7 @@ const TL = (() => {
   function frame() {                                           // paused: show the frame at the white line
     if (!T.M) return; const m = T.tl && at(T.t); $('stage').classList.toggle('none', !m); shape(); if (T.on) return;
     if (m) { T.M.show(m.p, m.src); covering(false); } else { T.M.hide(); T.O.hide(); }
+    capAt();
   }
   function play() {
     if (!T.tl.main.length) return toast('Put a clip on the timeline first.');
@@ -165,12 +166,23 @@ const TL = (() => {
       else { T.M.show(n, n.in); if (!T.M.a.pic) T.M.a.v.play().catch(() => {}); }
       sound(n); T.M.a.d.classList.toggle('whole', n.fit === 'whole'); T.M.next(T.tl.main[m.i + 2]);
     }
-    T.t = t; covering(true); head(true); requestAnimationFrame(tick);
+    T.t = t; covering(true); head(true); capAt(); requestAnimationFrame(tick);
   }
+  /* ---------- captions: the lines the export draws (export.py), shown on the video at the white line */
+  function caps() {
+    clearTimeout(T.ct); const id = T.eid;
+    T.ct = setTimeout(async () => { try { const l = await api('/api/edit/captions?id=' + id); if (T.eid === id) { T.caps = l; capAt(true); } } catch (e) {} }, 120);
+  }
+  function capAt(force) {
+    const box = $('caps'); if (!box || !T.tl) return; const t = T.t, c = T.tl.captions === false ? null : (T.caps || []).find(x => t >= x.t0 && t < x.t1);
+    if (c !== T.capOn || force) { T.capOn = c; box.innerHTML = c ? c.words.map(w => `<span>${esc(w.w)}</span>`).join(' ') : ''; }
+    if (c) box.querySelectorAll('span').forEach((s, i) => s.classList.toggle('on', t >= c.words[i].t - .02));
+  }
+  function captionsOn(on) { edit(tl => { if (on) delete tl.captions; else tl.captions = false; }); capAt(true); }
   const RATIO = { '9:16':9 / 16, '4:5':4 / 5, '1:1':1, '16:9':16 / 9 };
   function auto() { const c = T.tl && T.tl.main[0] && clipOf(T.tl.main[0].clip); if (!c) return '9:16'; const r = Math.log(c.w / c.h); return Object.keys(RATIO).sort((a, b) => Math.abs(Math.log(RATIO[a]) - r) - Math.abs(Math.log(RATIO[b]) - r))[0]; }
   const ratio = () => RATIO[T.tl.shape || auto()];
-  function shape() { $('stage').style.setProperty('--r', ratio()); $('shape').value = T.tl.shape || ''; $('shape').options[0].textContent = `Shape: auto (${auto()})`; }
+  function shape() { $('stage').style.setProperty('--r', ratio()); $('stage').dataset.shape = T.tl.shape || auto(); $('shape').value = T.tl.shape || ''; $('shape').options[0].textContent = `Shape: auto (${auto()})`; }
 
   /* ---------- drawing */
   const wide = () => $('tscroll').clientWidth;
@@ -326,7 +338,7 @@ const TL = (() => {
   }
   function open(e) {                                           // the page got the edit (or news about its clips)
     if (T.eid !== e.id) { T.eid = e.id; T.tl = e.timeline; T.undo = []; T.redo = []; T.t = 0; T.sel = null; T.auto = true; T.used = T.tl.main.concat(T.tl.over).map(p => p.clip).filter((c, i, a) => a.indexOf(c) === i).sort().join(); mode(T.tl.main.length ? 'cut' : 'clip'); $('tl').hidden = !e.clips.length; fit(); }
-    draw(); frame();
+    draw(); frame(); caps();
   }
   function removed(cid) {                                      // a clip left the edit: its pieces go too. -> what undo needs
     const was = JSON.stringify(T.tl), n = T.tl.main.concat(T.tl.over).filter(p => p.clip === cid).length; if (!n) return { n };
@@ -338,5 +350,5 @@ const TL = (() => {
     pause(); T.sel = null; T.t = 0; T.auto = true; edit(t => Object.assign(t, o)); mode('cut'); frame(); $('tscroll').scrollLeft = 0; return true;
   }
   const uses = (cid) => !!T.tl && T.tl.main.concat(T.tl.over).some(p => p.clip === cid);
-  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC };
+  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC, total, captionsOn, shapeNow:() => T.tl.shape || auto() };
 })();
