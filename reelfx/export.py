@@ -103,13 +103,22 @@ def size_of(W, H):
 EM = 1.548                                                # libass sizes a font by its whole line (Unbounded: 1.548 em), CSS by the em
 
 
-def place(W, H):
-    """(left, right, bottom) margins in px. On 9:16 the bottom edge sits at 76.5% of the height with 11.5% sides (clear of the
-    username, caption and buttons that Reels, TikTok and Shorts put on top), as in every reelfx template."""
+def low(W, H, cap=None):
+    """Where the captions' bottom edge sits (0-1 of the height): where you dragged them, else 76.5% on 9:16 (clear of the username,
+    caption and buttons that Reels, TikTok and Shorts put on top, as in every reelfx template) and 92% on other shapes.
+    On 9:16 a dragged place stays between the app's top bar and its username area. The page uses the same numbers."""
     from .safezone import applies
+    y = (cap or {}).get('y')
     if applies(W, H):
-        return round(W * 0.115), round(W * 0.115), round(H * 0.235)
-    return round(W * 0.06), round(W * 0.06), round(H * 0.08)
+        return min(0.765, max(0.2, y)) if y else 0.765
+    return min(0.97, max(0.1, y)) if y else 0.92
+
+
+def place(W, H, cap=None):
+    """(left, right, bottom) margins in px: 11.5% sides on 9:16 (clear of the buttons column), 6% on other shapes."""
+    from .safezone import applies
+    side = 0.115 if applies(W, H) else 0.06
+    return round(W * side), round(W * side), round(H * (1 - low(W, H, cap)))
 
 
 def stamp(t):
@@ -117,9 +126,9 @@ def stamp(t):
     return f'{cs // 360000}:{cs // 6000 % 60:02d}:{cs // 100 % 60:02d}.{cs % 100:02d}'
 
 
-def ass(lines, W, H):
+def ass(lines, W, H, cap=None):
     """The caption lines as an ASS subtitle file: a blurred shadow layer under the words, each word fading from dim to white."""
-    css, (l, r, b) = size_of(W, H), place(W, H)
+    css, (l, r, b) = size_of(W, H) * (cap or {}).get('size', 1), place(W, H, cap)
     fs = round(css * EM)
     edge = round(css * 0.017, 2)                          # the font file has one weight: a thin white edge makes it Studio's Medium
     safe = lambda s: s.replace('\\', '/').replace('{', '(').replace('}', ')')
@@ -159,10 +168,13 @@ def can_draw_text():
 
 # ---------------------------------------------------------------- the video
 
-def picture(W, H, whole):
-    """ffmpeg filter for one piece: fill the frame (cut the edges), or show it whole over a dark blurred copy of itself."""
+def picture(W, H, whole, pos=None, zoom=1):
+    """ffmpeg filter for one piece: fill the frame (cut the edges), or show it whole over a dark blurred copy of itself.
+    pos/zoom (reframed on the video): which part stays in the frame and how close, as the page's object-position + scale."""
     if not whole:
-        return f'scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1'
+        x, y = pos or (0.5, 0.5)
+        return (f'scale={round(W * zoom)}:{round(H * zoom)}:force_original_aspect_ratio=increase,'
+                f'crop={W}:{H}:(iw-{W})*{x:.4f}:(ih-{H})*{y:.4f},setsar=1')
     w4, h4 = max(2, W // 8 * 2), max(2, H // 8 * 2)
     return (f'split[bg][fg];[bg]scale={w4}:{h4}:force_original_aspect_ratio=increase,crop={w4}:{h4},scale={round(w4 * 1.16)}:{round(h4 * 1.16)},'
             f'crop={w4}:{h4},gblur=sigma={max(2, round(w4 * 0.055))},colorchannelmixer=rr=.55:gg=.55:bb=.55,scale={W}:{H},setsar=1[b];'
@@ -180,7 +192,7 @@ def cut(eid, c, p, W, H, out, sound, fast):
     fade = min(0.008, d / 4)
     au = (f'[0:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=0:{d:.4f},'
           f'afade=t=in:d={fade:.4f},afade=t=out:st={d - fade:.4f}:d={fade:.4f}[a]') if hear else '[1:a]atrim=0:{:.4f}[a]'.format(d)
-    fc = f'[0:v]fps={FPS},{picture(W, H, p.get("fit") == "whole")},format=yuv420p,tpad=stop_mode=clone:stop_duration={d:.3f},trim=end_frame={n},setpts=PTS-STARTPTS[v];{au}'
+    fc = f'[0:v]fps={FPS},{picture(W, H, p.get("fit") == "whole", p.get("pos"), p.get("zoom", 1))},format=yuv420p,tpad=stop_mode=clone:stop_duration={d:.3f},trim=end_frame={n},setpts=PTS-STARTPTS[v];{au}'
     return ['ffmpeg', '-v', 'error', '-y', *a, '-filter_complex', fc, '-map', '[v]', '-map', '[a]', '-frames:v', str(n),
             '-c:v', 'libx264', '-preset', 'ultrafast' if fast else 'veryfast', '-crf', '20' if fast else '14', '-g', str(FPS),
             '-c:a', 'pcm_s16le', out]
@@ -286,7 +298,7 @@ def run(eid, shape=None, with_captions=None, fast=False, out=None, said_=print, 
                 fc.append(f'[{j}:a]adelay={ms}|{ms}[oa{k}]'); mix.append(f'[oa{k}]')
         if lines:
             with open(os.path.join(tmp, 'captions.ass'), 'w', encoding='utf-8') as fh:
-                fh.write(ass(lines, W, H))
+                fh.write(ass(lines, W, H, tl.get('cap')))
             os.makedirs(os.path.join(tmp, 'fonts'))
             shutil.copy(FONT, os.path.join(tmp, 'fonts'))
             fc.append(f'{top}subtitles=captions.ass:fontsdir=fonts[vc]'); top = '[vc]'

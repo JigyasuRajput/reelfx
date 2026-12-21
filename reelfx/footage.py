@@ -11,6 +11,7 @@ edit.json also holds the timeline, a short list of pieces (seconds of the clip's
   main   [{id, clip, in, out}]        "Your video": one after the other, no gaps
   over   [{id, clip, in, out, at}]    "B-roll": covers the video from second `at`, silent unless mute is false
   shape  9:16 | 4:5 | 1:1 | 16:9, or none (the first clip's)    captions  false when turned off (export.py draws them)
+  cap    {y, size}: captions moved or resized on the video      a piece may have pos [x, y] (0-1) and zoom: reframed on the video
 One clip at a time is prepared in the background; the page reads edit.json as it fills in."""
 import json, math, os, queue, re, shutil, subprocess, threading, time, uuid
 from . import brain
@@ -144,11 +145,27 @@ def clean(e, tl):
                 q['mute'] = p['mute']
             if p.get('fit') == 'whole':
                 q['fit'] = 'whole'
+            try:                                           # reframed on the video: which part stays in the frame, and how close
+                z = min(4.0, max(1.0, float(p.get('zoom', 1))))
+                x, y = (min(1.0, max(0.0, float(v))) for v in (p.get('pos') or (0.5, 0.5))[:2])
+            except (TypeError, ValueError):
+                z, x, y = 1.0, 0.5, 0.5
+            if z > 1.001:
+                q['zoom'] = round(z, 3)
+            if abs(x - 0.5) > 1e-3 or abs(y - 0.5) > 1e-3:
+                q['pos'] = [round(x, 4), round(y, 4)]
             out.append(q)
         return out
     out = dict(main=row('main'), over=sorted(row('over'), key=lambda p: p['at']), shape=tl.get('shape') if tl.get('shape') in SHAPES else None)
     if tl.get('captions') is False:                        # captions are on unless you turned them off
         out['captions'] = False
+    cap = tl.get('cap') if isinstance(tl.get('cap'), dict) else {}
+    try:                                                   # moved or resized on the video: y = where their bottom edge sits (0-1)
+        c = {k: round(min(hi, max(lo, float(cap[k]))), 4) for k, lo, hi in (('y', 0.1, 0.97), ('size', 0.6, 1.8)) if k in cap}
+    except (TypeError, ValueError):
+        c = {}
+    if c:
+        out['cap'] = c
     return out
 
 

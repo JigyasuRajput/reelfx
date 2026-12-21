@@ -111,6 +111,10 @@ Open http://127.0.0.1:8765/editor and drop all your clips at once: talking, scre
 
 **Captions** are on the video as you edit: white, in the Studio font, each word lighting up as it is said, a few words at a time and a new line at every cut. On 9:16 they stay clear of the app's username, caption and buttons. Only what you hear gets captions (not muted pieces, not B-roll). **Fix a word** by clicking it on the video, or open the **Captions** tab to read every line and click any word there; leave it empty to take the word out. A fix belongs to the clip, so it shows everywhere that clip is used, in the export and in what the AI reads, and the heard words are kept (`words_fix.json`), so Undo always works.
 
+**On the video:** drag the picture to choose what stays in the frame, and scroll over it to zoom in (the piece is picked on the timeline; **Reset frame** puts it back). Drag the captions up or down, and scroll over them to make them bigger or smaller; on 9:16 they stop before the app's top bar and username area. A plain click still plays. Each drag or zoom is one Undo, and the export does exactly the same.
+
+After you drop clips, a **What next?** box says the two ways on: tell the AI what to make, or put the clips on the timeline yourself.
+
 **Export** (top right) makes the MP4 on this computer, from your original files, exactly as the timeline plays: pick the shape, captions on or off, **Full** (1080p) or **Quick draft** (half size, a few seconds). You can keep editing while it works, or press **Stop**. Then **Download** it or **Show in folder**; exports are kept in `~/.reelfx/edits/<id>/exports/`. A 37 s reel from 4K phone clips takes about 20 s on an M-series Mac. From a terminal: `reelfx export "Edit name" [--shape 4:5] [--no-captions] [--draft] [-o out.mp4]` (no name: the newest edit).
 
 Keys: space plays, S splits, Delete removes, arrows move one frame (Shift: a second), Alt + arrows move the picked piece, Cmd/Ctrl + Z is undo, Cmd/Ctrl + scroll zooms. It is saved as you go.

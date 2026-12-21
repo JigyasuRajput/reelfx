@@ -29,6 +29,7 @@
   main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(300px, 5fr) minmax(0, 7fr); }
   .bin { min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--line); background:var(--surface); }
   .bin .head { display:flex; align-items:center; gap:10px; padding:14px 16px 10px; } h2 { font-size:15px; font-weight:650; } .head small { color:var(--faint); font-size:13px; }
+  .next { grid-column:1 / -1; background:var(--raised); border:1px solid var(--line2); border-radius:12px; padding:12px 14px; } .next ol { margin:8px 0 0 18px; display:flex; flex-direction:column; gap:9px; } .next ol li { color:var(--muted); } .next ol li span { display:block; margin-bottom:5px; } .next ol li:last-child span { margin:0; } .next b { color:var(--text); font-weight:650; }
   .grid { list-style:none; overflow:auto; flex:1; align-content:start; display:grid; grid-template-columns:repeat(auto-fill, minmax(158px, 1fr)); gap:16px 12px; padding:4px 16px 24px; }
   .card { width:100%; display:block; border-radius:10px; }
   .tile { position:relative; aspect-ratio:4/3; border-radius:10px; overflow:hidden; background:#151515; display:flex; align-items:center; justify-content:center; border:1px solid var(--line); }
@@ -98,13 +99,19 @@
   /* captions on the video: the ones the export draws (white Unbounded, each word lights up as it is said) */
   @font-face { font-family:"Unbounded"; src:url("/fonts/Unbounded.ttf"); font-weight:200 900; }
   #stage { container-type:size; }
-  #caps { position:absolute; z-index:4; left:6cqw; right:6cqw; bottom:8cqh; text-align:center; pointer-events:none; text-wrap:balance; font:500 5.185cqw/1.25 "Unbounded", sans-serif; letter-spacing:.005em; color:rgba(255,255,255,.38); text-shadow:0 .045em .27em rgba(0,0,0,.55); }
-  #stage[data-shape="9:16"] #caps { left:11.5cqw; right:11.5cqw; bottom:23.5cqh; } #stage[data-shape="16:9"] #caps { font-size:4.444cqh; }
+  #caps { position:absolute; z-index:4; left:6cqw; right:6cqw; bottom:calc((1 - var(--cy, .92)) * 100cqh); font-size:calc(5.185cqw * var(--cs, 1)) !important; text-align:center; pointer-events:none; text-wrap:balance; font:500 5.185cqw/1.25 "Unbounded", sans-serif; letter-spacing:.005em; color:rgba(255,255,255,.38); text-shadow:0 .045em .27em rgba(0,0,0,.55); }
+  #stage[data-shape="9:16"] #caps { left:11.5cqw; right:11.5cqw; } #stage[data-shape="16:9"] #caps { font-size:calc(4.444cqh * var(--cs, 1)) !important; }
+  #caps:hover, #stage.dragcap #caps { outline:1px dashed rgba(255,255,255,.55); outline-offset:.25em; border-radius:.2em; cursor:ns-resize; }
+  #stage.dragpic, #stage.dragpic * { cursor:grabbing !important; } #stage.dragcap, #stage.dragcap * { cursor:ns-resize !important; }
+  #stage[data-shape="9:16"].dragcap:before, #stage[data-shape="9:16"].dragcap:after { content:""; position:absolute; left:0; right:0; z-index:3; background:rgba(229,38,45,.28); pointer-events:none; }
+  #stage[data-shape="9:16"].dragcap:before { top:0; height:11.5%; } #stage[data-shape="9:16"].dragcap:after { bottom:0; height:21%; }
+  #shint { position:absolute; left:8px; top:8px; right:8px; z-index:5; width:max-content; max-width:calc(100% - 16px); padding:4px 9px; border-radius:7px; background:rgba(0,0,0,.6); color:#ddd; font-size:12px; pointer-events:none; opacity:0; transition:opacity .2s; }
+  #stage:hover #shint { opacity:1; } #stage.none #shint, #stage.dragpic #shint, #stage.dragcap #shint { opacity:0; }
   #caps span { transition:color .12s; pointer-events:auto; cursor:text; border-radius:.12em; } #caps span.on { color:#fff; } #caps span:hover { background:rgba(255,255,255,.14); }
   #caps input, #caplist input { font:inherit; color:#fff; background:rgba(0,0,0,.55); border:1px solid #fafafa; border-radius:.15em; padding:0 .15em; text-align:center; width:auto; }
   #caplist { flex:1; min-height:0; overflow:auto; padding:4px 16px 20px; } .cnote { color:var(--muted); font-size:13px; margin:6px 0 10px; }
   .cline { display:flex; gap:10px; align-items:baseline; padding:5px 6px; border-radius:8px; } .cline.on { background:var(--raised); } .ctime { color:var(--faint); font-size:12.5px; font-variant-numeric:tabular-nums; min-width:34px; } .ctime:hover { color:var(--text); }
-  .cline > span { flex:1; line-height:1.9; } .cw { padding:1px 3px; border-radius:5px; } .cw:hover { background:var(--hover); outline:1px solid var(--line2); } .bin.caps #talk, .bin.caps #join { display:none !important; }
+  .cline > span { flex:1; line-height:1.9; } #caplist .cw { padding:1px 3px; border-radius:5px; } #caplist .cw:hover { background:var(--hover); outline:1px solid var(--line2); } .bin.caps #talk, .bin.caps #join { display:none !important; }
   /* export */
   #exp { position:absolute; right:0; top:40px; width:320px; background:var(--raised); border:1px solid var(--line2); border-radius:12px; padding:14px; z-index:6; box-shadow:0 16px 40px #000c; display:flex; flex-direction:column; gap:12px; }
   #exp h3 { font-size:15px; font-weight:650; } #exp .row { display:flex; align-items:center; gap:10px; } #exp .row > span { flex:1; color:var(--muted); } #exp label { display:flex; align-items:center; gap:8px; cursor:pointer; }
@@ -144,7 +151,7 @@
   <section class="right">
     <div class="tabs"><button id="tabClip" aria-pressed="true">This clip</button><button id="tabCut" aria-pressed="false">Your video</button></div>
     <div class="view" id="view" aria-label="Selected clip"></div>
-    <div id="cut" aria-label="Your video" hidden><div id="stage"><div class="lay" id="smain"></div><div class="lay" id="sover" hidden></div><div id="caps" aria-hidden="true"></div></div></div>
+    <div id="cut" aria-label="Your video" hidden><div id="stage"><div class="lay" id="smain"></div><div class="lay" id="sover" hidden></div><div id="caps" aria-hidden="true"></div><div id="shint">Drag to reframe · scroll to zoom · drag the captions to move them</div></div></div>
   </section>
 </main>
 <section id="tl" aria-label="Timeline" hidden>
@@ -152,7 +159,7 @@
     <button class="btn quiet sq" id="tundo" aria-label="Undo" title="Undo (Cmd or Ctrl + Z)"><svg viewBox="0 0 16 16"><path d="M6 3L2.5 6.5 6 10M3 6.5h6.5a4 4 0 010 8H7"/></svg></button><button class="btn quiet sq" id="tredo" aria-label="Redo" title="Redo (Shift + Cmd or Ctrl + Z)"><svg viewBox="0 0 16 16"><path d="M10 3l3.5 3.5L10 10M13 6.5H6.5a4 4 0 000 8H9"/></svg></button>
     <button id="tplay" title="Play (space)"></button><span id="tclock"></span>
     <button class="btn" id="tsplit" title="Split at the white line (S)">Split</button><button class="btn" id="ttight"></button>
-    <div id="pcbar" hidden><button class="btn" id="tsound"></button><button class="btn" id="tfit"></button><button class="btn" id="trow"></button><button class="btn" id="tdel" title="Delete">Delete</button></div>
+    <div id="pcbar" hidden><button class="btn" id="tsound"></button><button class="btn" id="tfit"></button><button class="btn" id="treset" hidden title="Show the middle of it again, not zoomed">Reset frame</button><button class="btn" id="trow"></button><button class="btn" id="tdel" title="Delete">Delete</button></div>
     <span class="sp"></span>
     <select id="shape" aria-label="Shape of your video"><option value="">Shape</option><option value="9:16">9:16 phone</option><option value="4:5">4:5 post</option><option value="1:1">1:1 square</option><option value="16:9">16:9 wide</option></select>
     <button class="btn quiet sq" id="zout" aria-label="Zoom out" title="Zoom out">−</button><button class="btn quiet" id="zfit" title="See the whole video">Fit</button><button class="btn quiet sq" id="zin" aria-label="Zoom in" title="Zoom in (or Cmd/Ctrl + scroll)">+</button>
@@ -254,17 +261,22 @@ function draw() {
   const has = S.edit && (S.edit.clips.length || S.up.length);
   $('empty').hidden = !!has; $('main').hidden = !has; $('editName').hidden = !has; if (!has) { S.shown = ''; $('view').innerHTML = ''; $('tl').hidden = true; return; }
   $('count').textContent = S.edit.clips.length || '';
-  const held = document.activeElement && document.activeElement.dataset.c;
-  $('grid').innerHTML = S.edit.clips.map(c => {
+  const held = document.activeElement && document.activeElement.closest('#grid') && document.activeElement.dataset.c;
+  const fresh = S.edit.clips.length && TL.T.tl && !TL.T.tl.main.length;      // clips in, nothing made yet: say what comes next
+  $('grid').innerHTML = (fresh ? `<li class="next"><b>What next?</b><ol>
+      <li><span>Tell the AI what to make, like “a 30 second reel with a strong hook”. You see a plan first.</span><button class="btn main" data-next="chat">Open the chat</button></li>
+      <li><span>Or cut it yourself: put the clips on the timeline below, then trim and drag them.</span><button class="btn" data-next="all">Add all clips</button></li>
+      <li><span>Watch it on the right, fix any caption word by clicking it, then press <b>Export</b> at the top.</span></li></ol></li>` : '') + S.edit.clips.map(c => {
     const [cls, txt] = about(c), wide = c.w / c.h > 4 / 3;
     return `<li class="li"><button class="card" data-c="${c.id}" aria-pressed="${c.id === S.sel}"><div class="tile">
       ${c.poster ? `<div class="fr${wide ? ' wide' : ''}" style="aspect-ratio:${c.w}/${c.h};background-image:url(${file(c, 'poster.jpg')})"></div>` : ''}
       ${c.kind === 'video' ? `<span class="time">${clock(c.dur)}</span>` : ''}${BUSY.includes(c.state) ? '<div class="busy any"><i></i></div>' : ''}</div>
       <b>${esc(c.name)}</b><small class="${cls}">${esc(txt)}${TL.uses(c.id) ? ' · in your video' : ''}</small></button>${TL.usable(c) ? `<button class="plus" data-p="${c.id}" aria-label="Add ${esc(c.name)} to your video" title="Add to your video">+</button>` : ''}</li>`; }).join('')
     + S.up.map((u, i) => `<li class="${i ? '' : 'up'}"><div class="card"><div class="tile"><div class="busy"><i style="width:${u.p * 100}%"></i></div></div><b>${esc(u.f.name)}</b><small>${i ? 'Next in line' : 'Adding…'}</small></div></li>`).join('');
-  document.querySelectorAll('[data-c]').forEach(b => { const c = S.edit.clips.find(x => x.id === b.dataset.c); b.onclick = () => { if (S.carried) return; S.sel = c.id; TL.mode('clip'); draw(); }; b.onpointerdown = (e) => { if (e.button || e.pointerType === 'touch' || !TL.usable(c)) return; TL.carry(e, { clip:c, hold:0, l:c.kind === 'video' ? c.dur : TL.PIC, done:() => { S.carried = true; setTimeout(() => { S.carried = false; }, 0); } }); }; look(b, c); });
+  $('grid').querySelectorAll('[data-next]').forEach(b => b.onclick = () => $(b.dataset.next === 'chat' ? 'tabTalk' : 'tall').click());
+  $('grid').querySelectorAll('[data-c]').forEach(b => { const c = S.edit.clips.find(x => x.id === b.dataset.c); b.onclick = () => { if (S.carried) return; S.sel = c.id; TL.mode('clip'); draw(); }; b.onpointerdown = (e) => { if (e.button || e.pointerType === 'touch' || !TL.usable(c)) return; TL.carry(e, { clip:c, hold:0, l:c.kind === 'video' ? c.dur : TL.PIC, done:() => { S.carried = true; setTimeout(() => { S.carried = false; }, 0); } }); }; look(b, c); });
   document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => TL.add(S.edit.clips.find(x => x.id === b.dataset.p)));
-  if (held) { const b = document.querySelector(`[data-c="${held}"]`); if (b) b.focus(); }
+  if (held) { const b = $('grid').querySelector(`[data-c="${held}"]`); if (b) b.focus(); }
   view();
 }
 /* moving over a clip plays through its 12 frames */

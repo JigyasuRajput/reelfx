@@ -1,5 +1,5 @@
 /* Fixing the captions (editor.html loads it after timeline.js). Whisper mishears names and numbers, so every caption word can be corrected:
-   click it on the video, or read them all in the Captions tab and click one there. A fix belongs to the clip (footage.fix_word), so
+   click it on the video (timeline.js tells a click from a drag), or read them all in the Captions tab and click one there. A fix belongs to the clip (footage.fix_word), so
    every piece cut from that clip shows it, the export draws it and the AI reads it. Empty takes a word out of the captions. */
 const CAPS = (() => {
   const K = { on:false, now:null, key:'' };
@@ -52,7 +52,6 @@ const CAPS = (() => {
       const w = e.target.closest('.cw'); if (w) return edit(w);
       const t = e.target.closest('.ctime'); if (t) TL.seek(+t.dataset.t + 0.01);
     };
-    $('caps').addEventListener('click', (e) => { const w = e.target.closest('.cw'); if (!w) return; e.stopPropagation(); edit(w); });   // (the video plays on any other click)
   }
-  return { setup, draw, now, open, K };
+  return { setup, draw, now, open, edit, K };
 })();
