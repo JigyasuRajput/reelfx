@@ -287,6 +287,99 @@ def _call(p, system, user):
     raise RuntimeError(f'unknown provider {p}')
 
 
+def _claude_code(system, user, images, model, started):
+    """One question to the user's own Claude, with nothing around it: no tools, no settings, no saved session. That keeps it to the
+    tokens of the question itself (plain `claude -p` adds tens of thousands). images: JPEG files."""
+    cli = claude_cli()
+    if not cli:
+        raise RuntimeError('Claude Code is not installed on this computer.')
+    args = [cli, '-p', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose', '--system-prompt', system, '--tools', '',
+            '--strict-mcp-config', '--setting-sources', '', '--disable-slash-commands', '--no-session-persistence'] + (['--model', model] if model else [])
+    if os.name == 'nt' and cli.lower().endswith(('.cmd', '.bat')):     # cmd.exe loses line breaks and quotes: the rules go in with the question
+        args[args.index('--system-prompt') + 1] = 'Follow the rules in the message.'; user = system + '\n\n' + user
+    content = [{'type': 'text', 'text': user}] + [x for name, f in images for x in (
+        {'type': 'text', 'text': name}, {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': _b64(f)}})]
+    os.makedirs(os.path.expanduser('~/.reelfx'), exist_ok=True)
+    kw = {'creationflags': subprocess.CREATE_NO_WINDOW} if os.name == 'nt' else {}
+    p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding='utf-8', errors='replace',
+                         cwd=os.path.expanduser('~/.reelfx'), **kw)
+    if started:
+        started(p)
+    try:
+        out, err = p.communicate(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content}}) + '\n', timeout=300)
+    except subprocess.TimeoutExpired:
+        p.kill(); p.communicate()
+        raise RuntimeError('Claude took too long to answer. Try again.')
+    res = {}
+    for line in out.splitlines():
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(o, dict) and o.get('type') == 'result':
+            res = o
+    if p.returncode != 0 or not res or res.get('is_error'):
+        msg = str(res.get('result') or err or 'Claude did not answer.').strip()
+        if 'login' in msg.lower() or 'logged in' in msg.lower():
+            forget_login()
+            raise RuntimeError('Claude is not logged in any more. Connect it again.')
+        if 'unknown option' in msg:
+            raise RuntimeError('Your Claude Code is too old for this. Run "claude update" in a terminal, then try again.')
+        raise RuntimeError(msg[:300])
+    u = res.get('usage') or {}
+    return res.get('result', ''), sum(int(u.get(k) or 0) for k in ('input_tokens', 'cache_creation_input_tokens', 'cache_read_input_tokens', 'output_tokens'))
+
+
+def _b64(f):
+    import base64
+    with open(f, 'rb') as fh:
+        return base64.b64encode(fh.read()).decode()
+
+
+def ask(system, user, images=(), started=None):
+    """One question, with pictures if you like -> (the JSON it answered, tokens used). images: [(name, jpeg file)].
+    started(process) is called when there is a process that can be stopped."""
+    p = provider()
+    if not p:
+        raise RuntimeError('Connect an AI first.')
+    model = ((_cfg().get('models') or {}).get(p)) or PROVIDERS[p][1]
+    if p == 'claude_code':
+        text, n = _claude_code(system, user, images, model, started)
+    elif p == 'anthropic':
+        import anthropic
+        key = load_key('anthropic')
+        client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+        kw = dict(betas=['server-side-fallback-2026-07-01'], fallbacks='default') if model == MODEL else {}
+        content = [{'type': 'text', 'text': user}] + [x for name, f in images for x in (
+            {'type': 'text', 'text': name}, {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': _b64(f)}})]
+        r = client.beta.messages.create(model=model, max_tokens=16000, system=system, messages=[{'role': 'user', 'content': content}], **kw)
+        if r.stop_reason == 'refusal':
+            raise RuntimeError('Claude declined to do that.')
+        text, n = next((b.text for b in r.content if b.type == 'text'), ''), r.usage.input_tokens + r.usage.output_tokens
+    elif p in ('openai', 'openrouter'):
+        key = load_key(p) or os.environ.get('OPENAI_API_KEY' if p == 'openai' else 'OPENROUTER_API_KEY')
+        url = 'https://api.openai.com/v1/chat/completions' if p == 'openai' else 'https://openrouter.ai/api/v1/chat/completions'
+        content = [{'type': 'text', 'text': user}] + [x for name, f in images for x in (
+            {'type': 'text', 'text': name}, {'type': 'image_url', 'image_url': {'url': 'data:image/jpeg;base64,' + _b64(f)}})]
+        r = _post(url, {'model': model, 'response_format': {'type': 'json_object'},
+                        'messages': [{'role': 'system', 'content': system}, {'role': 'user', 'content': content}]}, {'Authorization': f'Bearer {key}'})
+        text, n = r['choices'][0]['message']['content'], (r.get('usage') or {}).get('total_tokens') or 0
+    else:
+        key = load_key('gemini') or os.environ.get('GEMINI_API_KEY')
+        parts = [{'text': user}] + [x for name, f in images for x in ({'text': name}, {'inline_data': {'mime_type': 'image/jpeg', 'data': _b64(f)}})]
+        r = _post(f'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+                  {'systemInstruction': {'parts': [{'text': system}]}, 'contents': [{'role': 'user', 'parts': parts}],
+                   'generationConfig': {'responseMimeType': 'application/json'}}, {'x-goog-api-key': key})
+        text, n = r['candidates'][0]['content']['parts'][0]['text'], (r.get('usageMetadata') or {}).get('totalTokenCount') or 0
+    try:
+        out = _json(text)
+    except (ValueError, RuntimeError):
+        out = None
+    if not isinstance(out, dict):
+        raise RuntimeError('The AI sent an answer reelfx could not read. Try again.')
+    return out, n
+
+
 def _clean(out, catalog, edl, duration):
     """Keep the app consistent whatever the model sends: known ids, valid styles, effects inside the video."""
     ids = {c['id'] for c in catalog}

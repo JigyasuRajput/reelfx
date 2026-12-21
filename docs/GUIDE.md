@@ -98,6 +98,15 @@ Open http://127.0.0.1:8765/editor and drop all your clips at once: talking, scre
 - **B-roll** covers your video while the voice keeps going. Drop a clip on that row; it stays on the same moment when you change what is before it.
 - **Cut pauses and repeats** takes out the long silences and the words said twice. A round **+** on a cut brings back what was cut there.
 - **Undo** takes back every change on the timeline. Nothing you cut is lost: your clips stay whole.
+
+**The chat** is next to your clips. Connect your Claude once (or another AI in the main app), then type what you want: *"make a 30 second reel with a strong hook"*, *"cut the boring parts, keep my order"*.
+
+- You see a **plan** first: every part with its words and length, what plays over it, and what is left out. Press a part to watch it. **Make it** puts the edit on the timeline; **Undo** takes all of it back.
+- Keep talking to change it: *"shorter"*, *"start with the line about money"*, *"show the screen recording when I say ads"*. Small changes to an edit you already made go on the timeline right away, with Undo.
+- **It uses few tokens.** The AI reads the words of your clips, and looks at each clip once, as one sheet of 12 small frames. It never gets the video. Every answer shows what it used.
+- **What is sent:** those words and small frames go to the AI you connected. Your video files stay on this computer.
+- **First cut without AI** opens with your strongest line, cuts long pauses and repeats, and puts silent clips over the talking.
+- It cuts, orders and adds B-roll. Captions, effects and export are not in this editor yet.
 - **Shape** is the shape of the finished video. A clip of another shape fills the frame, or press **Show it whole** to see all of it over a blurred copy.
 
 Keys: space plays, S splits, Delete removes, arrows move one frame (Shift: a second), Alt + arrows move the picked piece, Cmd/Ctrl + Z is undo, Cmd/Ctrl + scroll zooms. It is saved as you go. Exporting from here comes next, so for finished videos use the main page.

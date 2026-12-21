@@ -333,6 +333,10 @@ const TL = (() => {
     edit(tl => { for (const row of ['main', 'over']) tl[row] = tl[row].filter(p => p.clip !== cid); }); return { n, was };
   }
   function restore(was) { if (was) { const o = JSON.parse(was); edit(tl => Object.assign(tl, o)); } }
+  function set(tl) {                                           // a plan from the chat: all of it, as one step
+    const o = JSON.parse(JSON.stringify(tl)); for (const row of ['main', 'over']) o[row] = o[row].filter(p => clipOf(p.clip)); if (!o.main.length) return false;
+    pause(); T.sel = null; T.t = 0; T.auto = true; edit(t => Object.assign(t, o)); mode('cut'); frame(); $('tscroll').scrollLeft = 0; return true;
+  }
   const uses = (cid) => !!T.tl && T.tl.main.concat(T.tl.over).some(p => p.clip === cid);
-  return { T, setup, open, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC };
+  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC };
 })();
