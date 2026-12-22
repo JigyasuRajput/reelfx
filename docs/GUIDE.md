@@ -245,7 +245,7 @@ mkdir -p ~/.cache/whisper && curl -L -o ~/.cache/whisper/ggml-large-v3-turbo.bin
 
 ```bash
 git clone https://github.com/igennova/reelfx.git && cd reelfx && ./install.sh
-reelfx doctor --fix      # checks everything, downloads a Whisper model if you don't have one
+reelfx doctor --fix      # checks everything, downloads a Whisper model if you don't have one (the app does it too; a dropped download goes on from where it stopped)
 ```
 
 `install.sh` creates a `.venv` (numpy), links `reelfx` into `~/.local/bin`, and links the skills into `~/.claude/skills/`.

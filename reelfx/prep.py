@@ -4,6 +4,7 @@ Every step caches its output in <work>/build so re-running a look (or trying a n
 All times after cutting are in OUTPUT seconds (the cut timeline)."""
 import re
 import json, math, os, re, subprocess, wave, array
+from . import model
 from .util import FPS, log, run, npx_hf, probe, whisper_model, whisper_cli, fresh
 
 PRE, POST, MAXGAP = 0.08, 0.14, 0.32   # padding kept around speech; gaps longer than MAXGAP are cut
@@ -55,7 +56,7 @@ def whole_file(src):
     context, and no second transcription)."""
     import hashlib
     st = os.stat(src)
-    h = hashlib.sha1(f'{os.path.abspath(src)}|{st.st_size}|{st.st_mtime}|{os.path.basename(whisper_model())}'.encode()).hexdigest()[:20]
+    h = hashlib.sha1(f'{os.path.abspath(src)}|{st.st_size}|{st.st_mtime}|{os.path.basename(model.find() or model.NAME)}'.encode()).hexdigest()[:20]
     return os.path.join(os.path.expanduser('~/.reelfx/cache/transcripts'), f'whole_{h}.json')
 
 

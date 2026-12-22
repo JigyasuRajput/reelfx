@@ -465,7 +465,8 @@ def listened(eid, cid):
         ws = listen(d, c)
     except (SystemExit, Exception) as x:                   # no speech program, or it failed: the clip still works, without words
         log('footage:', x)
-        return change(eid, cid, state='ready', speech=None, note='Could not listen to this clip. Run "reelfx doctor" in a terminal to see why.')
+        return change(eid, cid, state='ready', speech=None, note=str(x).replace('reelfx: ', '', 1).capitalize() if 'speech model' in str(x) else
+                      'Could not listen to this clip. Run "reelfx doctor" in a terminal to see why.')
     with open(f'{d}/marks.json', 'w', encoding='utf-8') as f:
         json.dump(find_marks(ws), f, ensure_ascii=False)
     kw = dict(state='ready', speech=bool(ws), text=' '.join(w['w'].strip() for w in ws)[:4000])

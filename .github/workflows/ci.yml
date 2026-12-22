@@ -152,11 +152,11 @@ jobs:
           sudo mkdir -p /usr/local/bin
           printf '#!/bin/sh\necho "ruby: Bad CPU type in executable"; exit 1\n' | sudo tee /usr/local/bin/brew >/dev/null
           sudo chmod +x /usr/local/bin/brew
-          mkdir -p ~/.cache/whisper
-          curl -sL -o ~/.cache/whisper/ggml-tiny.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
-          echo "REELFX_WHISPER_MODEL=$HOME/.cache/whisper/ggml-tiny.en.bin" >> $GITHUB_ENV
-      - name: install.sh
-        run: env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
+      - name: install.sh (with the real speech model, half of it cut off first)
+        run: |
+          mkdir -p ~/.cache/reelfx
+          curl -sL -r 0-799999999 -o ~/.cache/reelfx/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
+          env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
       - name: A new terminal finds everything
         run: |
-          env -i HOME="$HOME" USER="$USER" TERM=xterm REELFX_WHISPER_MODEL="$REELFX_WHISPER_MODEL" /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; bin/reelfx doctor'
+          env -i HOME="$HOME" USER="$USER" TERM=xterm /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; bin/reelfx doctor'
