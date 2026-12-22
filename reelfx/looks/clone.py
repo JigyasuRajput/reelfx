@@ -83,8 +83,8 @@ def _words(src, ln, i, b):
     text = (ln.get('text') or '').split()
     ws = []
     try:
-        from ..util import whisper_cli, whisper_model
-        run([whisper_cli(), '-m', whisper_model(), '-f', wav, '-l', ln.get('lang', 'auto'), '-ml', '1', '-sow', '-oj',
+        from ..util import whisper_program, whisper_model
+        run([whisper_program(), '-m', whisper_model(), '-f', wav, '-l', ln.get('lang', 'auto'), '-ml', '1', '-sow', '-oj',
              '-of', f'{b}/line{i}', '-np'], stdout=subprocess.DEVNULL)
         raw = json.loads(open(f'{b}/line{i}.json', 'rb').read().decode('utf-8', 'replace'))
         ws = [dict(w=s['text'].strip(), t0=s['offsets']['from'] / 1000, t1=s['offsets']['to'] / 1000)

@@ -19,15 +19,31 @@ def whisper_cli():
     """whisper.cpp's command-line program: $REELFX_WHISPER_CLI, on PATH, or where install.ps1 puts it on Windows."""
     if os.environ.get('REELFX_WHISPER_CLI'):
         return os.path.expanduser(os.environ['REELFX_WHISPER_CLI'])
-    for n in ('whisper-cli', 'whisper-cpp', 'whisper'):
-        if shutil.which(n):
-            return shutil.which(n)
     home = os.path.expanduser('~/.reelfx/whisper')
+    for n in ('whisper-cli', 'whisper-cpp', 'whisper'):
+        p = shutil.which(n)
+        if p and _whole_program(p, home):
+            return p
     for dp, _, fs in os.walk(home) if os.path.isdir(home) else []:
-        for f in ('whisper-cli.exe', 'whisper-cli', 'main.exe'):
-            if f in fs:
+        for f in ('whisper-cli.exe', 'whisper-cli'):
+            if f in fs and _whole_program(os.path.join(dp, f), home):
                 return os.path.join(dp, f)
     return None
+
+
+def _whole_program(p, home):
+    """False for a copy of ours on Windows with files missing (an install that stopped halfway, or an antivirus): it would not start."""
+    d = os.path.dirname(os.path.abspath(p))
+    if not WIN or not os.path.normcase(d).startswith(os.path.normcase(os.path.abspath(home))):
+        return True
+    fs = [f.lower() for f in os.listdir(d)]
+    return all(f in fs for f in ('whisper.dll', 'ggml.dll', 'ggml-base.dll')) and any(f.startswith('ggml-cpu') for f in fs)
+
+
+def whisper_program():
+    """The same, and on Windows it is downloaded when it is missing (see model.py)."""
+    from . import model
+    return whisper_cli() or model.get_program()
 
 
 RUNTIME = ('Windows is missing the Microsoft C++ runtime, which the speech program needs. Install it from https://aka.ms/vs/17/release/vc_redist.'

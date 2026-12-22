@@ -10,7 +10,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(PKG)
-from ..util import SELF, probe
+from ..util import SELF, WIN, probe, whisper_cli, whisper_program
 HOME = os.path.expanduser('~/.reelfx')
 PROJ = os.path.join(HOME, 'projects')
 PREV = os.path.join(HOME, 'previews')                  # previews you rendered yourself (reelfx previews CLIP) win
@@ -195,6 +195,8 @@ def update(j, log):
         j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
         j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
     sm = re.findall(r'speech model: (\d+)% of', txt)
+    if txt.rstrip().endswith('speech program: downloading it (9 MB, only this once)'):
+        j['stage'] = 'Getting the speech program, only this once'
     if sm and 'whisper' not in txt.rsplit('speech model: ', 1)[-1]:      # the first video on this computer
         if 'speech model: ready' in txt or int(sm[-1]) >= 100:
             j['stage'] = 'Checking the speech model'
@@ -770,10 +772,11 @@ def restart():
 
 def early_model():
     from .. import model
-    try:
-        model.get()
-    except SystemExit as e:                                # the first job that needs it tries again and says so on the page
-        print(e, flush=True)
+    for get in ([whisper_program] if WIN else []) + [model.get]:
+        try:
+            get()
+        except SystemExit as e:                            # the first job that needs it tries again and says so on the page
+            print(e, flush=True)
 
 
 def taken(port):
@@ -810,7 +813,7 @@ def main(port=8765, open_browser=True):
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     from .. import model
-    if not model.find():                                   # the installer's download was cut short: get it while they look around
+    if not model.find() or WIN and not whisper_cli():      # the installer's download was cut short: get it while they look around
         threading.Thread(target=early_model, daemon=True).start()
     try:
         srv.serve_forever()
