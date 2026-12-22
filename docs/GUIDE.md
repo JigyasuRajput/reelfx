@@ -69,6 +69,8 @@ They are loud: 2 to 3 seconds on a hook or a strong word works best (20 seconds 
 
 **The timeline** shows the whole edit: your video with the cut parts striped, then the template's words, moves and sounds, then your own effects. Click anything to jump there.
 
+**Trim by hand:** drag the white ends of a clip on the timeline. To take a part out, select it and press **Cut this out** (or Delete). Click a striped part to bring it back, also a pause the template cut. **Undo** is Cmd/Ctrl + Z. Your file is never changed. In the terminal: `--drop "3.2-4.5"` and `--keep "6-7.5"`, in seconds of the video.
+
 **More clips:** press **+ Add video** (or drop a file on the open video) and the clip goes on the end. Your template, words, effects, corrected words and pictures stay. **Clips** moves or removes them, and effects move with their clip. **New video** starts over.
 
 **Captions & Effects** is your full video, no cuts unless you switch them on. From the terminal: `reelfx custom clip.mp4 --captions-style neon` or `--edits edits.json`.

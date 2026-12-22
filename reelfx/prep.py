@@ -277,6 +277,40 @@ def segments(words, dur, cut=True):
     return [(round(a, 3), round(b, 3)) for a, b in spans if b - a > 0.12]
 
 
+# What you cut out or brought back by hand, in seconds of the whole video (the CLI's --drop and --keep; the app's timeline). It wins over
+# the automatic cuts, in every template.
+MINE = dict(drop=[], keep=[])
+
+
+def without(segs, a, b):
+    """segs with a-b taken out; crumbs under 0.12 s go too."""
+    out = []
+    for x, y in segs:
+        if b <= x or a >= y:
+            out.append((x, y)); continue
+        if a - x > 0.12:
+            out.append((x, round(a, 3)))
+        if y - b > 0.12:
+            out.append((round(b, 3), y))
+    return out
+
+
+def by_hand(segs, off, dur):
+    """The kept parts with your own cuts: `keep` back in, then `drop` out. off: where this part starts in the whole video."""
+    part = lambda k: [(round(max(a - off, 0), 3), round(min(b - off, dur), 3)) for a, b in MINE[k] if min(b - off, dur) - max(a - off, 0) > 0.02]
+    out = []
+    for a, b in sorted([*segs, *part('keep')]):
+        if out and a <= out[-1][1] + 0.001:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    for a, b in part('drop'):
+        out = without(out, a, b)
+    if not out:
+        raise SystemExit('reelfx: everything in this part is cut out. Bring something back.')
+    return out
+
+
 def cutmap(segs):
     m, o = [], 0.0
     for a, b in segs:
@@ -654,6 +688,12 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
             open(key, 'w').write(sig)
         cut_transcript(orig, start, end, b, trimmed)        # (also when this part was cut before the whole video was transcribed)
         src = trimmed
+    part = f'{b}/part.key'                              # trimmed before and whole now (or the other way): what was heard and seen in the other one is not true here
+    if not os.path.exists(part) or open(part).read() != src:
+        for f in ('heard.wav', 'speaker_x.json'):
+            if os.path.exists(f'{b}/{f}'):
+                os.remove(f'{b}/{f}')
+        open(part, 'w').write(src)
     info = probe(src)
     if fmt == 'source':
         fmt = '9:16' if info['h'] >= info['w'] else '16:9'
@@ -672,7 +712,10 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
     cuts = []
     if smart and words:                                 # editor brain: drop fillers and retakes, then cut those spans out
         from .brain import smart_cut
+        spoken = words
         words, cuts = smart_cut(words)
+        back = lambda w: any(a <= float(start or 0) + (w['t0'] + w['t1']) / 2 < b for a, b in MINE['keep'])
+        words = sorted([w for w in words if not back(w)] + [w for w in spoken if back(w)], key=lambda w: w['t0'])      # a filler you brought back
         json.dump(cuts, open(f'{b}/cuts.json', 'w'), indent=1)
         log(f'smart cut: {len(cuts)} fillers/retakes removed')
     segs = segments(words, info['dur'], cut)
@@ -680,15 +723,11 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
         segs = drop_silence(segs, heard)
     for c in cuts:                                      # subtract each cut span from the kept segments
         a0, a1 = c['t0'] - 0.02, c['t1'] + 0.02
-        nxt = []
-        for x0, x1 in segs:
-            if a1 <= x0 or a0 >= x1:
-                nxt.append((x0, x1)); continue
-            if a0 - x0 > 0.12:
-                nxt.append((x0, round(a0, 3)))
-            if x1 - a1 > 0.12:
-                nxt.append((round(a1, 3), x1))
-        segs = nxt
+        segs = without(segs, a0, a1)
+    if MINE['drop'] or MINE['keep']:
+        off = float(start or 0)
+        words = [w for w in words if not any(a <= off + (w['t0'] + w['t1']) / 2 < b for a, b in MINE['drop'])]
+        segs = by_hand(segs, off, info['dur'])
     m, dur = cutmap(segs)
     cx = speaker_x(src, b, info) if not light and info['w'] / info['h'] > W / H + 0.01 else 0.5
     if lock and isinstance(cx, list):                   # locked-off camera inside each shot (effects that need a still background)

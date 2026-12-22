@@ -63,7 +63,7 @@ Then build with `--smart` to apply it. The full playbook (when to cut, which sou
 | `reelfx export ["EDIT NAME"] [--shape 4:5] [--no-captions] [--draft]` | export a story cut from several clips in the app ("Cut into a story"): its pieces, B-roll and white word-by-word captions, as an MP4 |
 | `reelfx styles new NAME --from cinematic` | make a personal style in `~/.config/reelfx/styles/NAME.json`, then edit its JSON |
 
-Common flags: `--format 9:16|4:5|16:9|source`, `--start/--end` (source seconds), `--no-cut`, `--work DIR`, `--no-render`, `--draft`, `--replan`, `-o out.mp4`.
+Common flags: `--format 9:16|4:5|16:9|source`, `--start/--end` (source seconds), `--no-cut`, `--drop 3.2-4.5,10-12` (cut these parts out) and `--keep 6-7.5` (keep a pause), both in source seconds, `--work DIR`, `--no-render`, `--draft`, `--replan`, `-o out.mp4`.
 
 ## Style files
 

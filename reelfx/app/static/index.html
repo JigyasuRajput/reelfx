@@ -136,7 +136,7 @@
   .meta { color:var(--faint); font-size:12px; }
 
   .tlwrap { flex:none; border-top:1px solid var(--line); background:var(--surface); padding:10px 16px 12px; }
-  .tlhead { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+  .tlhead { display:flex; align-items:center; gap:10px; margin-bottom:8px; } .tlhead .btn { white-space:nowrap; } @media (max-width: 1500px) { .tlhead { gap:5px; } }
   .tlhead .t { font-weight:600; font-size:12.5px; }
   .tlhead .h { color:var(--faint); font-size:12px; flex:1; }
   .tl { position:relative; height:66px; transition:height .15s; border-radius:9px; background:var(--bg); border:1px solid var(--line); overflow:hidden; cursor:crosshair; user-select:none; }
@@ -162,7 +162,11 @@
   .tlnames { position:relative; font-size:11px; color:var(--faint); } .tlnames span { position:absolute; left:0; line-height:18px; white-space:nowrap; }
   @media (max-width:700px) { .tlbody { grid-template-columns:minmax(0,1fr); } .tlnames { display:none; } }
   .film { position:absolute; left:0; right:0; top:0; height:34px; background:#141414 center/100% 100% no-repeat; opacity:.75; }
-  .cut { position:absolute; top:0; background:repeating-linear-gradient(135deg,#000d 0 4px,#333d 4px 7px); border-left:1px solid #fafafa; pointer-events:none; }
+  .cut { position:absolute; top:0; background:repeating-linear-gradient(135deg,#000d 0 4px,#333d 4px 7px); border-left:1px solid #fafafa; cursor:pointer; }
+  .cut:hover { background:repeating-linear-gradient(135deg,#0009 0 4px,#7779 4px 7px); }
+  .eh { position:absolute; top:0; height:34px; width:9px; background:#fafafa; cursor:ew-resize; z-index:2; display:flex; align-items:center; justify-content:center; }
+  .eh:after { content:""; width:2px; height:12px; border-radius:1px; background:#0008; }
+  .eh.l { border-radius:5px 0 0 5px; } .eh.r { border-radius:0 5px 5px 0; transform:translateX(-100%); }
   .cutl { position:absolute; width:1px; background:#ffffff14; pointer-events:none; }
   .rw { position:absolute; height:16px; border-radius:4px; font-size:10px; font-weight:500; line-height:14px; padding:0 5px; overflow:hidden; white-space:nowrap; border:1px solid #000; background:#2a2a2a; color:#e5e5e5; cursor:pointer; }
   .rw.words { background:#fafafa; color:#000; font-weight:600; } .rw.sounds { background:#1a1a1a; border-color:#3a3a3a; color:#a3a3a3; padding:0 3px; }
@@ -436,7 +440,7 @@
       <input type="file" id="pick" accept="video/*" multiple hidden><input type="file" id="pickAdd" accept="video/*" multiple hidden>
     </div>
     <div class="tlwrap">
-      <div class="tlhead"><span class="t">Timeline</span><span class="h" id="selHint">Drop effects here · drag to select a part · click to seek</span><button class="btn ghost sm" onclick="clearSel()">Whole video</button><button class="btn ghost sm" id="clipsBtn" onclick="openParts()" style="display:none" title="Move or remove clips">Clips</button><button class="btn sm" id="addBtn" onclick="$('pickAdd').click()" style="display:none" title="Add clips at the end of this video. Your edit stays.">+ Add video</button></div>
+      <div class="tlhead"><span class="t">Timeline</span><span class="h" id="selHint">Drag the ends to trim · select a part to cut it out</span><button class="btn ghost sm" id="undoBtn" onclick="undo()" style="display:none" title="Undo the last change on the timeline (Cmd or Ctrl + Z)">Undo</button><button class="btn primary sm" id="cutBtn" onclick="cutOut(...S.sel)" style="display:none" title="Take the selected part out of the video (Delete)">Cut this out</button><button class="btn ghost sm" id="wholeBtn" onclick="clearSel()" style="display:none">Clear</button><button class="btn ghost sm" id="clipsBtn" onclick="openParts()" style="display:none" title="Move or remove clips">Clips</button><button class="btn sm" id="addBtn" onclick="$('pickAdd').click()" style="display:none" title="Add clips at the end of this video. Your edit stays.">+ Add video</button></div>
       <div class="tlbody"><div class="tlnames" id="tlNames"></div><div>
       <div class="tl" id="tl"><div class="film" id="film"></div><div class="ticks" id="ticks"></div><div id="rows"></div><div class="trk" id="trk"></div><div class="sel" id="sel" style="display:none"></div><div class="ph" id="ph"></div><div class="dropMark" id="dropMark"><span></span></div></div>
       <div class="scale" id="scale"><span>0:00</span></div></div></div>
@@ -825,8 +829,8 @@ function addText(style) {
 }
 function addTitle() { const v = $('titleIn').value.trim(); if (!v || !S.project) return; addSeg({type:'title', text:v, label:'“' + v + '”'}, S.sel || [0, Math.min(2.5, dur())]); $('titleIn').value = ''; }
 function addSeg(seg, r) { if (!S.project) return; const [a, b] = r || range();
-  withFx(seg.type, seg.label, () => { S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; S.focusT = +a; renderSegs(); drawTl(); }); }
-function delSeg(i) { S.segs.splice(i, 1); S.act = null; renderSegs(); drawTl(); }
+  withFx(seg.type, seg.label, () => { snap(); S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; S.focusT = +a; renderSegs(); drawTl(); }); }
+function delSeg(i) { snap(); S.segs.splice(i, 1); S.act = null; renderSegs(); drawTl(); }
 function renderSegs() {
   $('seglist').innerHTML = S.segs.map((g, i) => `<div class="it"><i style="background:${COL[g.type]}"></i><span><b>${esc(g.label)}</b> · ${g.t0.toFixed(1)}–${g.t1.toFixed(1)}s</span><button onclick="delSeg(${i})">✕</button></div>`).join('')
     || '<div class="muted">No effects yet. Open the Effects tab.</div>';
@@ -846,12 +850,50 @@ function goTo(t, edit) {                                 // stay in the preview 
     showVid('pv'); try { $('hfp').pause(); $('hfp').seek(toEdit(t)); } catch (e) {}
   } else showVid('src');
 }
+// ---- trimming by hand. S.drop: parts you cut out, S.keep: pauses you brought back ([from, to] in the video's seconds); the two ends are Start and End.
+// Nothing is really cut: every build leaves these parts out (reelfx/prep.py, by_hand), so all of it can come back
+function joinSpans(l) { const o = []; for (const [a, b] of l.map(x => [...x]).sort((x, y) => x[0] - y[0])) { const z = o[o.length - 1]; if (z && a <= z[1] + 0.02) z[1] = Math.max(z[1], b); else if (b - a > 0.02) o.push([a, b]); } return o; }
+function lessSpan(l, a, b) { return l.flatMap(([x, y]) => b <= x || a >= y ? [[x, y]] : [[x, a], [b, y]].filter(s => s[1] - s[0] > 0.05)); }
+const vidEnds = () => [+$('start').value || 0, Math.min(+$('end').value || dur(), dur())];
+function myCuts() { const [a, b] = vidEnds(); return joinSpans([...S.drop, [0, a], [b, dur()]]); }
+function cutsNow() {                                     // the cuts of the last build, with what you changed since
+  let l = S.rows ? S.rows.cuts : []; for (const [a, b] of [...((S.rows && S.rows.mine) || []), ...S.keep]) if (b > a) l = lessSpan(l, a, b);
+  return joinSpans([...l, ...myCuts()]);
+}
+function clipEnds() {                                    // where each clip begins and ends now -> [{a, b: the whole clip, l, r: what is left of it}]
+  const cs = (S.project.clips || []).length > 1 ? S.project.clips : [{ start:0, end:dur() }], my = myCuts();
+  return cs.map(({ start:a, end:b }) => { const x = my.find(c => c[0] <= a + 0.05 && c[1] > a + 0.05), y = my.find(c => c[1] >= b - 0.05 && c[0] < b - 0.05);
+    return { a, b, l:x ? x[1] : a, r:y ? y[0] : b }; }).map(c => c.r - c.l > 0.05 ? c : { ...c, l:c.a, r:c.a, gone:true }).filter(c => !c.gone);
+}
+function setEnds(a, b) { $('start').value = a > 0.05 ? +a.toFixed(2) : ''; $('end').value = b < dur() - 0.05 ? +b.toFixed(2) : ''; }
+function snap() { S.undo.push(JSON.stringify([$('start').value, $('end').value, S.drop, S.keep, S.segs])); if (S.undo.length > 60) S.undo.shift(); $('undoBtn').style.display = ''; }
+function noUndo() { S.undo = []; $('undoBtn').style.display = 'none'; }
+function undo() {
+  if (!S.undo.length) return;
+  const [a, b, drop, keep, segs] = JSON.parse(S.undo.pop()); $('start').value = a; $('end').value = b; Object.assign(S, { drop, keep, segs, act:null, sel:null });
+  if (!S.undo.length) noUndo(); renderSegs(); drawTl();
+}
+function cutOut(a, b) {
+  const [lo, hi] = vidEnds(), left = lessSpan([[lo, hi]], a, b).reduce((l, s) => [...l, ...cutsNow().reduce((k, c) => lessSpan(k, ...c), [s])], []).reduce((n, s) => n + s[1] - s[0], 0);
+  if (left < 0.5) { setStage('That would leave nothing in your video.'); return; }
+  snap(); S.keep = lessSpan(S.keep, a, b);
+  if (a <= lo + 0.05) setEnds(Math.max(b, lo), hi); else if (b >= hi - 0.05) setEnds(lo, Math.min(a, hi)); else S.drop = joinSpans([...S.drop, [+a.toFixed(2), +b.toFixed(2)]]);
+  S.sel = null; S.focusT = Math.max(a, lo); setStage('Cut out. Click the striped part to bring it back, or Undo.'); drawTl();
+}
+function bringBack(a, b) {                               // a striped part: what you cut yourself comes back first, a pause the template cut on the next click
+  const [lo, hi] = vidEnds(), my = S.drop.filter(c => c[0] < b && c[1] > a); snap();
+  if (my.length) S.drop = lessSpan(S.drop, a, b);
+  else if (a < lo - 0.05 || b > hi + 0.05) setEnds(a < lo - 0.05 ? 0 : lo, b > hi + 0.05 ? dur() : hi);
+  else S.keep = joinSpans([...S.keep, [a, b]]);
+  S.focusT = a; setStage('Back in your video.'); drawTl();
+}
 const ROWS = [['words', 'Words', 2], ['moves', 'Moves', 2], ['sounds', 'Sounds', 1]];
 function drawRows(d) {                                   // what the template does, read from the finished edit -> how far down it goes
   let y = 40, out = '', names = '<span style="top:8px">Video</span>';
   const R = S.rows, pc = (t) => (t / d * 100).toFixed(3) + '%';
+  out += cutsNow().map(([a, b]) => `<div class="cut" data-a="${a}" data-b="${b}" style="left:${pc(a)};width:${pc(b - a)};height:34px" title="Cut out: ${(b - a).toFixed(1)}s. Click to bring it back"></div>`).join('')
+    + clipEnds().map((c, i) => `<i class="eh l" data-c="${i}" style="left:${pc(c.l)}" title="Drag to trim"></i><i class="eh r" data-c="${i}" style="left:${pc(c.r)}" title="Drag to trim"></i>`).join('');
   if (R) {
-    out += R.cuts.map(([a, b]) => `<div class="cut" style="left:${pc(a)};width:${pc(b - a)};height:34px" title="Cut out: ${(b - a).toFixed(1)}s"></div>`).join('');
     for (const [k, nm, max] of ROWS) {
       const xs = R[k] || []; if (!xs.length) continue;
       const lanes = [];
@@ -879,11 +921,11 @@ function drawTl() {
     const off = S.tpl && !fits(g.type);
     return `<div class="seg-b ${S.act === i ? 'on' : ''} ${off ? 'off' : ''}" ${off ? `title="Not used: ${esc(g.label)} does not work with ${esc(S.tpl.name)}"` : ''} data-i="${i}" style="left:${g.t0 / d * 100}%;width:${Math.max((g.t1 - g.t0) / d * 100, 1)}%;top:${ln * 20}px;background:${COL[g.type]}"><i class="hl"></i>${esc(g.label)}<span class="x" title="Remove">✕</span><i class="hr"></i></div>`; }).join('');
   $('tl').style.height = (y + Math.max(lanes.length, 1) * 20 + 4) + 'px';
-  const sel = $('sel');
+  const sel = $('sel'), big = S.sel && S.sel[1] - S.sel[0] > 0.1; $('cutBtn').style.display = $('wholeBtn').style.display = big ? '' : 'none';
   if (S.sel) { sel.style.display = ''; sel.style.left = S.sel[0] / d * 100 + '%'; sel.style.width = (S.sel[1] - S.sel[0]) / d * 100 + '%';
     $('selHint').textContent = `Selected ${S.sel[0].toFixed(1)}s – ${S.sel[1].toFixed(1)}s`;
     $('fxTarget').innerHTML = `Applies to <b>${S.sel[0].toFixed(1)}s – ${S.sel[1].toFixed(1)}s</b>`; }
-  else { sel.style.display = 'none'; $('selHint').textContent = 'Drop effects here · drag to select a part · click to seek';
+  else { sel.style.display = 'none'; $('selHint').textContent = 'Drag the ends to trim · select a part to cut it out';
     $('fxTarget').innerHTML = '<b>Drag an effect onto the timeline</b> to put it on a part, or click it for the whole video.'; }
 }
 function clearSel() { S.sel = null; drawTl(); }
@@ -891,7 +933,7 @@ function clearSel() { S.sel = null; drawTl(); }
   const tl = $('tl'); let down = null;
   const at = (e) => { const r = tl.getBoundingClientRect(); return Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * dur(); };
   let ed = null;                                      // editing an effect block: {i, mode, t, t0, t1, moved}
-  const MIN = 0.3;
+  const MIN = 0.3; let eh = null, hit = null;          // eh: dragging an end of a clip; hit: the striped part you pressed
   tl.addEventListener('mousedown', e => {
     if (!dur()) return;
     const rw = e.target.closest('.rw'); if (rw) { goTo(+rw.dataset.t, true); return; }
@@ -903,11 +945,22 @@ function clearSel() { S.sel = null; drawTl(); }
       ed = { i, mode: e.target.classList.contains('hl') ? 'l' : e.target.classList.contains('hr') ? 'r' : 'm', t: at(e), t0: g.t0, t1: g.t1, moved: false };
       S.act = i; drawTl(); return;
     }
+    const h = e.target.closest('.eh');
+    if (h) { const all = clipEnds(), i = +h.dataset.c; eh = { left:h.classList.contains('l'), first:i === 0, last:i === all.length - 1, c:all[i], drop:S.drop, keep:S.keep, ends:vidEnds(), moved:false }; e.preventDefault(); return; }
+    hit = e.target.closest('.cut'); hit = hit && [+hit.dataset.a, +hit.dataset.b];
     S.act = null; down = at(e); S.sel = [down, down];
   });
   window.addEventListener('mousemove', e => {
+    if (eh) {
+      const { c, left } = eh, t = left ? Math.min(Math.max(at(e), c.a), c.r - MIN) : Math.max(Math.min(at(e), c.b), c.l + MIN), was = left ? c.l : c.r;
+      if (!eh.moved) { if (Math.abs(t - was) < 0.03) return; eh.moved = true; snap(); }
+      const [x, y] = left ? [c.a, t] : [t, c.b];
+      S.drop = left ? lessSpan(eh.drop, c.a, was) : lessSpan(eh.drop, was, c.b); S.keep = lessSpan(eh.keep, x, y);
+      if (left && eh.first) setEnds(t, eh.ends[1]); else if (!left && eh.last) setEnds(eh.ends[0], t); else S.drop = joinSpans([...S.drop, [x, y]]);
+      eh.t = t; $('srcVid').currentTime = t; if ($('hfp').style.display === 'block') showVid('src'); drawTl(); $('selHint').textContent = (left ? 'Starts at ' : 'Ends at ') + t.toFixed(1) + 's'; return;
+    }
     if (ed) {
-      const g = S.segs[ed.i], dt = at(e) - ed.t, d = dur(); if (Math.abs(dt) > 0.03) ed.moved = true;
+      const g = S.segs[ed.i], dt = at(e) - ed.t, d = dur(); if (Math.abs(dt) > 0.03 && !ed.moved) { ed.moved = true; snap(); }
       if (ed.mode === 'm') { const len = ed.t1 - ed.t0, a = Math.min(Math.max(ed.t0 + dt, 0), d - len); g.t0 = +a.toFixed(2); g.t1 = +(a + len).toFixed(2); }
       if (ed.mode === 'l') g.t0 = +Math.min(Math.max(ed.t0 + dt, 0), g.t1 - MIN).toFixed(2);
       if (ed.mode === 'r') g.t1 = +Math.max(Math.min(ed.t1 + dt, d), g.t0 + MIN).toFixed(2);
@@ -916,9 +969,10 @@ function clearSel() { S.sel = null; drawTl(); }
     if (down === null) return; const t = at(e); S.sel = [Math.min(down, t), Math.max(down, t)]; drawTl();
   });
   window.addEventListener('mouseup', e => {
+    if (eh) { if (eh.moved) S.focusT = eh.left ? eh.t : Math.max(eh.t - 1, 0); eh = null; drawTl(); return; }
     if (ed) { if (!ed.moved) goTo(S.segs[ed.i].t0 + 0.05); else S.focusT = S.segs[ed.i].t0; ed = null; drawTl(); return; }
     if (down === null) return; const t = at(e);
-    if (Math.abs(t - down) < 0.15) { S.sel = null; goTo(t); } down = null; drawTl(); });
+    if (Math.abs(t - down) < dur() * 4 / tl.clientWidth) { S.sel = null; if (hit) bringBack(...hit); else goTo(t); } down = null; hit = null; drawTl(); });
   // drag an effect card onto the timeline: it lands where you release (or fills the selected part if released inside it)
   const mark = $('dropMark'); let fx = null, ghost = null, swallow = false;
   const overTl = (e) => { const r = tl.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 14 && e.clientY <= r.bottom + 14; };
@@ -955,6 +1009,17 @@ function clearSel() { S.sel = null; drawTl(); }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); delSeg(S.act); }
     if (e.key === 'Escape') { S.act = null; drawTl(); }
   });
+  window.addEventListener('keydown', e => {
+    if (!S.project || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || [...document.querySelectorAll('.modal')].some(m => m.offsetHeight)) return;
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    if (S.act == null && S.sel && S.sel[1] - S.sel[0] > 0.1 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); cutOut(...S.sel); }
+    if (e.key === 'Escape' && S.sel) clearSel();
+  });
+  ['start', 'end'].forEach(k => $(k).addEventListener('input', drawTl));
+  setInterval(() => {                                    // your own video, before a template: play over what you cut out
+    const v = $('srcVid'); if (!dur() || v.paused || v.style.display === 'none') return;
+    const c = myCuts().find(([a, b]) => v.currentTime >= a && v.currentTime < b - 0.05); if (c) { if (c[1] >= dur() - 0.05) v.pause(); else v.currentTime = c[1]; }
+  }, 50);
   setInterval(() => { $('playBtn').textContent = $('srcVid').paused ? 'Play' : 'Pause'; $('bigplay').style.opacity = $('srcVid').paused ? 1 : 0; if (dur()) $('ph').style.left = Math.min(headTime() / dur() * 100, 100) + '%'; }, 80);
 })();
 
@@ -1025,8 +1090,8 @@ function dropLive() {                                    // a preview still bein
   Object.assign(S, { liveReady:false, liveTpl:null, liveSig:null, livePend:null, focusT:null }); $('busy').classList.remove('on');
 }
 function closeVideo() {
-  dropLive(); showVid('src'); $('srcVid').pause(); $('srcVid').removeAttribute('src'); $('srcVid').load();
-  Object.assign(S, { project:null, tpl:null, rows:null, rowsOf:null, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, timed:[], pics:[], cards:[], fmtPick:null, best:[], full:[], allWords:[], cur:null });
+  dropLive(); noUndo(); showVid('src'); $('srcVid').pause(); $('srcVid').removeAttribute('src'); $('srcVid').load();
+  Object.assign(S, { project:null, tpl:null, rows:null, rowsOf:null, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, drop:[], keep:[], timed:[], pics:[], cards:[], fmtPick:null, best:[], full:[], allWords:[], cur:null });
   ['hook', 'card', 'start', 'end'].forEach(k => $(k).value = ''); document.querySelectorAll('.tcard').forEach(c => c.classList.remove('sel'));
   $('player').style.display = 'none'; $('empty').style.display = ''; $('trBox').style.display = 'none'; $('projName').textContent = 'New project'; $('meta').textContent = '';
   ['addBtn', 'clipsBtn', 'newBtn', 'dl'].forEach(k => $(k).style.display = 'none');
@@ -1073,6 +1138,9 @@ function moveSegs(segs, list, at, oldDur, newDur) {      // your effects at thei
     return t1 - t0 < 0.1 ? null : { ...g, t0:+t0.toFixed(2), t1:+t1.toFixed(2) };
   }).filter(Boolean);
 }
+function moveSpans(l, list, at) {                         // the same for what you cut out: each clip takes its own along
+  return joinSpans(l.flatMap(([a, b]) => list.flatMap((x, i) => x.was && Math.min(b, x.was[1]) - Math.max(a, x.was[0]) > 0.02 ? [[+(Math.max(a, x.was[0]) - x.was[0] + at[i].start).toFixed(2), +(Math.min(b, x.was[1]) - x.was[0] + at[i].start).toFixed(2)]] : [])));
+}
 async function remake(list, crossfade) {
   if (working()) return; const was = S.project.id, oldDur = dur(), heard = S.analyzed;
   try {
@@ -1080,9 +1148,9 @@ async function remake(list, crossfade) {
     const { job } = await api('/api/merge', { parts:list, crossfade, keep:was });
     watch(job, (meta) => {
       if (!S.project || S.project.id !== was) return;
-      const { segs, words, cards, fmtPick, history } = S, moved = moveSegs(segs, list, meta.clips, oldDur, meta.duration), lost = segs.length - moved.length;
+      const { segs, words, cards, fmtPick, history } = S, moved = moveSegs(segs, list, meta.clips, oldDur, meta.duration), lost = segs.length - moved.length, drop = moveSpans(S.drop, list, meta.clips), keep = moveSpans(S.keep, list, meta.clips);
       loadProject(meta, list.length > 1 ? `${list.length} clips` : list[0].name);
-      Object.assign(S, { segs:moved, words, cards, fmtPick, history, pics:meta.images || [] }); renderSegs(); renderChips(); renderPics(); drawTl();
+      Object.assign(S, { segs:moved, drop, keep, words, cards, fmtPick, history, pics:meta.images || [] }); renderSegs(); renderChips(); renderPics(); drawTl();
       const note = `${list.length === 1 ? 'One clip' : list.length + ' clips'} in your video. Your edit is still there` + (lost ? `, but ${lost} effect${lost > 1 ? 's were' : ' was'} on a part you removed.` : '.');
       setStage(note, 0); if (heard && !S.analyzing) S.analyzing = analyzeP().then(() => setStage(note, 0)).catch(() => {});      // hear the new clip too
     });
@@ -1182,8 +1250,8 @@ async function upload(file) {
 }
 function loadProject(j, name) {
   {
-    dropLive(); ['addBtn', 'newBtn'].forEach(k => $(k).style.display = ''); const np = (j.parts || []).length; $('clipsBtn').style.display = np > 1 ? '' : 'none'; $('clipsBtn').textContent = `Clips · ${np}`;
-    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
+    dropLive(); noUndo(); ['addBtn', 'newBtn'].forEach(k => $(k).style.display = ''); const np = (j.parts || []).length; $('clipsBtn').style.display = np > 1 ? '' : 'none'; $('clipsBtn').textContent = `Clips · ${np}`;
+    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, drop:[], keep:[], timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
     $('empty').style.display = 'none'; $('player').style.display = ''; $('vtabs').style.display = ''; $('vtPv').style.display = 'none'; $('vtOut').style.display = 'none'; showVid('src');
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
@@ -1261,7 +1329,7 @@ function renderBest() {
       <div class="ba"><button class="btn ghost sm" onclick="useClip(${k})">Edit this clip</button>${st}</div></div>`; }).join('');
 }
 function useClip(k) {
-  const c = S.best[k]; $('start').value = c.start; $('end').value = c.end;
+  const c = S.best[k]; noUndo(); $('start').value = c.start; $('end').value = c.end;
   const mine = clipWords(c); S.allWords = allWords(); S.cur = c; S.words = mine; renderChips(); showVid('src'); $('srcVid').currentTime = c.start; renderBest();
   setStage(`Clip ${k + 1}: ${fmtT(c.start)}–${fmtT(c.end)}. Pick a template, then Export (or Export shorts for every ticked clip).`, 0);
 }
@@ -1319,7 +1387,7 @@ async function analyze(done) {
   } catch (e) { $('leftErr').textContent = e.message; if (done) done(e); }
 }
 // ---- AI mode: your prompt -> the AI fills in the editor (template, words, settings, effects on the timeline)
-S.mode = localStorage.getItem('reelfx-mode') || 'ai'; S.history = [];
+S.mode = localStorage.getItem('reelfx-mode') || 'ai'; S.history = []; S.drop = []; S.keep = []; S.undo = [];
 function setMode(m) {
   S.mode = m; document.body.dataset.mode = m; localStorage.setItem('reelfx-mode', m);
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
@@ -1340,7 +1408,7 @@ function fxLabel(g) {
   return ([...GLOW, ...MOTION, ...SHADERS].find(x => x[0] === g.type) || [0, g.type])[1];
 }
 function applyPlan(s) {
-  S.fmtPick = s.format; selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
+  noUndo(); S.fmtPick = s.format; selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
   S.cards = s.cards || [];
   S.cur = null; S.words = [...new Set((s.words || []).map(norm))]; renderChips();
   $('start').value = s.start != null ? s.start : ''; $('end').value = s.end != null ? s.end : '';
@@ -1380,7 +1448,7 @@ function exportBody() {
   return { id:S.project.id, template:S.tpl.id, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
     hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null, music:$('music').value || null, cards:S.cards, images:S.pics.map(p => p.name),
-    captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
+    captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), ...(S.drop.length ? { drop:S.drop } : {}), ...(S.keep.length ? { keep:S.keep } : {}), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
 }
 // ---- your pictures (Gallery: behind you, Room: on the tiles): kept in this project
 function renderPics() {
