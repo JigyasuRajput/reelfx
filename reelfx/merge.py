@@ -20,8 +20,9 @@ def frame_size(first, fmt=None):
     return int(w * s) // 2 * 2, int(h * s) // 2 * 2
 
 
-def merge(inputs, out, crossfade=0.0, fmt=None):
-    if len(inputs) < 2:
+def merge(inputs, out, crossfade=0.0, fmt=None, cuts=None):
+    """cuts: [(from, to), ...] seconds of each clip to use (the app's clip list), instead of all of it."""
+    if len(inputs) < 2 and not (inputs and cuts):
         raise SystemExit('reelfx merge: give two or more clips')
     infos = []
     for f in inputs:
@@ -33,11 +34,15 @@ def merge(inputs, out, crossfade=0.0, fmt=None):
             raise SystemExit(f'reelfx merge: not a video ffmpeg can read: {f}')
     W, H = frame_size(infos[0], fmt)
     durs = [i['dur'] for i in infos]
+    cuts = [(max(0.0, a), min(b, d)) for (a, b), d in zip(cuts, durs)] if cuts else [(0.0, d) for d in durs]
+    durs = [b - a for a, b in cuts]
+    if min(durs) < 0.1:
+        raise SystemExit('reelfx merge: one of the clips has nothing left in it')
     xf = max(0.0, min(float(crossfade or 0), 1.5, min(durs) / 3))
     fc, args = [], []
     for k, (f, i) in enumerate(zip(inputs, infos)):
-        args += ['-i', f]
         d = durs[k]
+        args += [*(['-ss', f'{cuts[k][0]:.3f}', '-t', f'{d:.3f}'] if cuts[k] != (0.0, i['dur']) else []), '-i', f]
         same = abs(i['w'] / i['h'] - W / H) < 0.02
         if same:
             fc.append(f'[{k}:v]scale={W}:{H},setsar=1,fps={FPS},format=yuv420p,trim=0:{d:.3f},setpts=PTS-STARTPTS[v{k}]')

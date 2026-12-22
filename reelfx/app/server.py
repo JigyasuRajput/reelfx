@@ -235,6 +235,19 @@ def new_job(kind, pid, args, out=None, after=None, env=None, work=None, before=N
     return jid
 
 
+def carry(old, new, moved):
+    """What you made in project `old` goes on in `new`, the same video with clips added, moved or removed: your pictures, and the
+    words you corrected at their new times. moved: [((from, to) in the old video or None, where it starts now), ...]."""
+    if os.path.isdir(images_dir(old)):
+        shutil.copytree(images_dir(old), images_dir(new), dirs_exist_ok=True)
+    f = input_file(old)[0] + '.fixes.json'
+    if os.path.exists(f):
+        fixes = [dict(x, t0=round(x['t0'] - was[0] + at, 3), t1=round(x['t1'] - was[0] + at, 3))
+                 for x in json.load(open(f)) for was, at in moved if was and was[0] <= (x['t0'] + x['t1']) / 2 < was[1]]
+        if fixes:
+            json.dump(sorted(fixes, key=lambda x: x['t0']), open(os.path.join(project_dir(new), 'joined.mp4.fixes.json'), 'w'), indent=1, ensure_ascii=False)
+
+
 def images_dir(pid):
     return os.path.join(project_dir(pid), 'images')
 
@@ -622,22 +635,37 @@ class H(BaseHTTPRequestHandler):
                     json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                     return dict(meta, url=f'/files/{pid}/story.mp4')
                 return self.send_json({'job': new_job('story', pid, ['export', eid, '--no-captions', '-o', out], after=made, env={'REELFX_EDITS': footage.EDITS})})
-            if p == '/api/merge':                                   # several uploaded clips -> one new project with the joined video
-                o = self.body(); ids = o.get('ids') or []
-                if len(ids) < 2:
+            if p == '/api/merge':                                   # clips -> one new project with the joined video, always made from the clips themselves
+                o = self.body()                                     # parts: [{id, name, a, b, was}] (a-b: the seconds used; was: where that sat in the project `keep`)
+                parts = o.get('parts') or [dict(id=i) for i in o.get('ids') or []]
+                if len(parts) < (1 if o.get('keep') else 2):
                     return self.send_json({'error': 'Pick two or more clips to join.'}, 400)
-                inputs = [input_file(i)[0] for i in ids]
+                inputs = []
+                for x in parts:
+                    try:
+                        f, m = input_file(x['id'])
+                    except OSError:
+                        f, m = '', {}
+                    if not os.path.exists(f):
+                        return self.send_json({'error': f'{x.get("name") or "One of the clips"} is no longer on this computer. Remove it from the clips, or add it again.'}, 400)
+                    inputs.append(f)
+                    x['a'], x['b'] = max(0.0, float(x.get('a') or 0)), min(float(x.get('b') or m['duration']), m['duration'])
+                    x['name'] = str(x.get('name') or m['file'])
                 pid = uuid.uuid4().hex[:12]
                 d = project_dir(pid); os.makedirs(d, exist_ok=True)
                 out = os.path.join(d, 'joined.mp4')
-                args = ['merge', *inputs, '-o', out, '--crossfade', str(max(0.0, min(float(o.get('crossfade') or 0), 1.5)))]
+                xf = max(0.0, min(float(o.get('crossfade') or 0), 1.5))
+                args = ['merge', *inputs, '-o', out, '--crossfade', str(xf), '--cuts', ','.join(f'{x["a"]:.3f}-{x["b"]:.3f}' for x in parts)]
 
                 def done():
                     pi = probe(out)
-                    meta = dict(id=pid, file='joined.mp4', w=pi['w'], h=pi['h'], duration=pi['dur'], created=time.time(),
-                                clips=json.load(open(os.path.join(d, 'joined.clips.json')))['clips'])
+                    clips = json.load(open(os.path.join(d, 'joined.clips.json')))['clips']
+                    meta = dict(id=pid, file='joined.mp4', w=pi['w'], h=pi['h'], duration=pi['dur'], created=time.time(), clips=clips, crossfade=xf,
+                                parts=[dict(id=x['id'], name=x['name'], a=x['a'], b=x['b']) for x in parts])
+                    if o.get('keep'):
+                        carry(o['keep'], pid, [(x.get('was'), c['start']) for x, c in zip(parts, clips)])
                     json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
-                    return dict(meta, url=f'/files/{pid}/joined.mp4')
+                    return dict(meta, url=f'/files/{pid}/joined.mp4', images=images(pid))
                 return self.send_json({'job': new_job('merge', pid, args, after=done)})
             if p == '/api/analyze':                                 # transcript + the editor brain's plan
                 o = self.body(); pid = o['id']

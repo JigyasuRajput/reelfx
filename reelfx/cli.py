@@ -259,6 +259,7 @@ def main(argv=None):
     mg.add_argument('-o', '--output', help='output file (default: <first clip>.merged.mp4)')
     mg.add_argument('--crossfade', type=float, default=0.0, help='seconds of crossfade between clips (default 0: straight cuts)')
     mg.add_argument('--format', choices=['9:16', '16:9', '4:5', '1:1'], help='frame size (default: the first clip\'s shape)')
+    mg.add_argument('--cuts', help='the part of each clip to use, in seconds: "0-5.2,1.5-9" (default: all of it)')
     pv = sub.add_parser('previews', help='render preview clips of every effect from your own footage (for the app)'); pv.add_argument('input')
     sub.add_parser('mcp', help='run the reelfx MCP server (stdio) so AI agents (Claude, Cursor...) can edit with reelfx')
     ap_ = sub.add_parser('app', help='open the reelfx editor in your browser (drop a video, pick a template, export)')
@@ -340,7 +341,8 @@ def main(argv=None):
     if a.cmd == 'merge':
         from . import merge
         out = os.path.abspath(a.output or os.path.splitext(a.inputs[0])[0] + '.merged.mp4')
-        print(merge.merge([os.path.abspath(x) for x in a.inputs], out, a.crossfade, a.format))
+        print(merge.merge([os.path.abspath(x) for x in a.inputs], out, a.crossfade, a.format,
+                          [tuple(float(x) for x in c.split('-')) for c in a.cuts.split(',')] if a.cuts else None))
         return
     if a.cmd == 'previews':
         from .app import previews
