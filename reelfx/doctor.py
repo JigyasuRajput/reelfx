@@ -33,7 +33,7 @@ def main(fix=False):
         check('numpy', False, 'not installed', 'run the installer again (it creates .venv with numpy)')
     from .util import whisper_cli, no_runtime, RUNTIME
     win = os.name == 'nt'
-    hints = ({'ffmpeg': 'winget install Gyan.FFmpeg', 'node': 'winget install OpenJS.NodeJS.LTS', 'whisper-cli': 'run install.ps1 again (it downloads whisper.cpp)'} if win else
+    hints = ({'ffmpeg': 'winget install Gyan.FFmpeg', 'node': 'winget install OpenJS.NodeJS.LTS', 'whisper-cli': 'reelfx gets it by itself with your first video. To get it now: reelfx doctor --fix'} if win else
              {'ffmpeg': 'brew install ffmpeg', 'node': 'brew install node  (Node 22+)', 'whisper-cli': 'brew install whisper-cpp'})
     for t, hint in [('ffmpeg', hints['ffmpeg']), ('ffprobe', hints['ffmpeg']), ('node', hints['node']), ('npx', hints['node'])]:
         p = shutil.which(t)
@@ -43,6 +43,11 @@ def main(fix=False):
         check('captions in exports', can_draw_text(), ffmpeg() if can_draw_text() else 'this ffmpeg has no libass',
               'brew install ffmpeg-full' if not win else 'install an ffmpeg built with libass (gyan.dev builds have it)')
     wc = whisper_cli()
+    if not wc and fix and win:
+        try:
+            wc = model.get_program()
+        except SystemExit as e:
+            print(e)
     check('whisper-cli', bool(wc), wc or 'not found', hints['whisper-cli'] + ', or set REELFX_WHISPER_CLI')
     if win:
         check('c++ runtime', not no_runtime(), 'missing' if no_runtime() else 'ready', RUNTIME)

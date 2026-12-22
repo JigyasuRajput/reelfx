@@ -2,8 +2,8 @@
 
 A dropped connection costs nothing: the download goes on from where it stopped, now or on the next run. The file is checked before
 it is used, so half a model never counts as one. Two jobs that need it at the same time share one download."""
-import hashlib, http.client, os, shutil, ssl, sys, time, urllib.error, urllib.request
-from .util import log
+import hashlib, http.client, io, os, shutil, ssl, sys, time, urllib.error, urllib.request, zipfile
+from .util import WIN, log, whisper_cli
 
 DIR = os.path.expanduser('~/.cache/reelfx')
 NAME = 'ggml-large-v3-turbo.bin'
@@ -143,3 +143,54 @@ def get():
             last = _say(_size(part), last)
             time.sleep(1)
         return find() or _download(part, dest)             # (closing the file, or the process ending, lets go of the lock)
+
+
+# whisper.cpp itself, the program that runs the model. The installers get it; on Windows a missing or half one is fetched here.
+HOME = os.path.expanduser('~/.reelfx/whisper')
+TAG = 'b5907'
+ZIPS = {'x64': ('whisper-bin-x64.zip', 'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'),
+        'arm64': ('whisper-bin-win-cpu-arm64.zip', '4e522946827dcbc517d3cd7ee8d6cfe760e8143076924ac8513622694aa3ccfd')}
+
+
+def _fetch(url, sha):
+    """A small file, checked -> its bytes."""
+    why = ''
+    for n in range(5):
+        if n:
+            time.sleep(2 ** n)
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': 'reelfx'}), timeout=30, context=_certs()) as r:
+                data = r.read()
+            if hashlib.sha256(data).hexdigest() == sha:
+                return data
+            why = 'it arrived damaged'
+        except urllib.error.HTTPError as e:
+            why = f'the server answered {e.code}'
+        except (http.client.HTTPException, OSError) as e:
+            why = str(getattr(e, 'reason', e)) or type(e).__name__
+    sys.exit(f'reelfx: the speech program (whisper.cpp) could not be downloaded ({why}). Check your internet and try again.')
+
+
+def get_program():
+    """whisper.cpp's program: downloads it on Windows. Elsewhere it says the one command that installs it."""
+    if not WIN:
+        sys.exit('reelfx: the speech program (whisper.cpp) is missing. ' + ('Open Terminal, run: brew install whisper-cpp, then try again.'
+                 if sys.platform == 'darwin' else 'Install it from https://github.com/ggml-org/whisper.cpp, then try again.'))
+    os.makedirs(HOME, exist_ok=True)
+    with open(HOME + '.lock', 'w') as f:
+        while not _lock(f):                                # the app gets it in the background: wait for that one
+            time.sleep(0.5)
+        if whisper_cli():
+            return whisper_cli()
+        name, sha = ZIPS['arm64' if 'ARM' in os.environ.get('PROCESSOR_ARCHITECTURE', '').upper() else 'x64']
+        log('speech program: downloading it (9 MB, only this once)')
+        data = _fetch(f'https://github.com/ggml-org/whisper.cpp/releases/download/{TAG}/{name}', sha)
+        try:
+            zipfile.ZipFile(io.BytesIO(data)).extractall(os.path.join(HOME, TAG))      # beside an older or half copy, which is then passed over
+        except OSError as e:
+            sys.exit(f'reelfx: could not save the speech program in {HOME}: {e.strerror or e}')
+        p = whisper_cli()
+        if not p:
+            sys.exit(f'reelfx: the speech program was removed right after the download, most likely by your antivirus. Allow the folder {HOME} in it, then try again.')
+        log('speech program: ready')
+        return p
