@@ -265,6 +265,9 @@ def common_args(o, inp, work):
     for k in ('start', 'end'):
         if o.get(k) not in (None, ''):
             a += [f'--{k}', str(float(o[k]))]
+    for k in ('drop', 'keep'):                              # what you cut out or brought back on the timeline
+        if o.get(k):
+            a += [f'--{k}', ','.join(f'{max(float(x), 0):.3f}-{float(y):.3f}' for x, y in o[k])]
     if o.get('format'):
         a += ['--format', o['format']]
     if o.get('grade') and o['grade'] != 'auto':
@@ -750,7 +753,7 @@ class H(BaseHTTPRequestHandler):
                 if cards:
                     args += ['--cards', json.dumps(cards, ensure_ascii=False)]
                 from .. import project
-                what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')] + [pics, cards]
+                what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')] + [pics, cards] + [o[x] for x in ('drop', 'keep') if o.get(x)]
                 from .. import over, rows
                 off = float(o.get('start') or 0)               # your effects on top of a template (Captions & Effects has its own way)
                 mine = [] if t['id'] == 'custom' else [dict(sg, t0=max(float(sg['t0']) - off, 0), t1=max(float(sg['t1']) - off, 0))
@@ -759,7 +762,9 @@ class H(BaseHTTPRequestHandler):
                     project.made_from(work, what); over.save(work, mine)
                 def timeline():                                # what the app's timeline shows: nothing is worth failing the edit for
                     try:
-                        return rows.read(work, off, meta['duration'])
+                        r, end = rows.read(work, off, meta['duration']), float(o.get('end') or meta['duration'])
+                        r['mine'] = [*(o.get('drop') or []), [0, off], [end, meta['duration']]]      # which of its cuts are yours
+                        return r
                     except Exception as x:
                         print('rows:', type(x).__name__, x, flush=True); return None
                 own = dict(work=work, before=before)

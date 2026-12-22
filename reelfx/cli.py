@@ -104,6 +104,8 @@ def main(argv=None):
         p.add_argument('--start', type=float, help='use the source from this second')
         p.add_argument('--end', type=float, help='use the source up to this second')
         p.add_argument('--no-cut', action='store_true', help='keep silences / dead air')
+        p.add_argument('--drop', help='parts to cut out, in source seconds: "3.2-4.5,10-12"')
+        p.add_argument('--keep', help='parts to keep even when they are silent, in source seconds: "6-7.5"')
         p.add_argument('--work', help='project folder (default: <input>.reelfx/<look>)')
         p.add_argument('--no-render', action='store_true', help='build the HyperFrames project + snapshots only')
         p.add_argument('--draft', action='store_true', help='fast draft-quality render')
@@ -395,6 +397,11 @@ def main(argv=None):
         sys.exit('reelfx worldswap: give --prompt "..." or --bg image.png')
 
     from . import prep, project
+    try:
+        prep.MINE.update({k: [tuple(map(float, s.split('-'))) for s in (getattr(a, k, None) or '').split(',') if s.strip()] for k in ('drop', 'keep')})
+        assert all(len(s) == 2 and s[0] < s[1] for k in prep.MINE for s in prep.MINE[k])
+    except (ValueError, AssertionError):
+        sys.exit('reelfx: write --drop and --keep as from-to in seconds, like "3.2-4.5,10-12"')
     if look == 'plan':
         import json
         a.smart = True
