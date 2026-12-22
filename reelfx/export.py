@@ -159,11 +159,29 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     return head + '\n'.join(ev) + '\n'
 
 
-def can_draw_text():
+FULL = ['/opt/homebrew/opt/ffmpeg-full/bin/ffmpeg', '/usr/local/opt/ffmpeg-full/bin/ffmpeg']    # Homebrew's plain ffmpeg has no libass since 8.0
+NO_TEXT = ('This ffmpeg cannot draw captions (it was built without libass). '
+           + ('Run "brew install ffmpeg-full" in a terminal, then export again. ' if sys.platform == 'darwin' else 'Install an ffmpeg built with libass, then export again. ')
+           + 'Or turn Captions off to export without them.')
+_FF = []
+
+
+def _draws(ff):
     try:
-        return ' subtitles ' in subprocess.run(['ffmpeg', '-hide_banner', '-filters'], capture_output=True, text=True).stdout
-    except OSError:
+        return ' subtitles ' in subprocess.run([ff, '-hide_banner', '-filters'], capture_output=True, text=True, timeout=20).stdout
+    except (OSError, subprocess.SubprocessError):
         return False
+
+
+def ffmpeg():
+    """The ffmpeg to export with: the one on PATH, or Homebrew's ffmpeg-full when only that one can draw captions."""
+    if not _FF:
+        _FF.append(next((f for f in ['ffmpeg', *FULL] if (f == 'ffmpeg' or os.path.isfile(f)) and _draws(f)), 'ffmpeg'))
+    return _FF[0]
+
+
+def can_draw_text():
+    return _draws(ffmpeg())
 
 
 # ---------------------------------------------------------------- the video
@@ -193,7 +211,7 @@ def cut(eid, c, p, W, H, out, sound, fast):
     au = (f'[0:a:0]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=stereo,apad,atrim=0:{d:.4f},'
           f'afade=t=in:d={fade:.4f},afade=t=out:st={d - fade:.4f}:d={fade:.4f}[a]') if hear else '[1:a]atrim=0:{:.4f}[a]'.format(d)
     fc = f'[0:v]fps={FPS},{picture(W, H, p.get("fit") == "whole", p.get("pos"), p.get("zoom", 1))},format=yuv420p,tpad=stop_mode=clone:stop_duration={d:.3f},trim=end_frame={n},setpts=PTS-STARTPTS[v];{au}'
-    return ['ffmpeg', '-v', 'error', '-y', *a, '-filter_complex', fc, '-map', '[v]', '-map', '[a]', '-frames:v', str(n),
+    return [ffmpeg(), '-v', 'error', '-y', *a, '-filter_complex', fc, '-map', '[v]', '-map', '[a]', '-frames:v', str(n),
             '-c:v', 'libx264', '-preset', 'ultrafast' if fast else 'veryfast', '-crf', '20' if fast else '14', '-g', str(FPS),
             '-c:a', 'pcm_s16le', out]
 
@@ -216,7 +234,10 @@ def plan(eid, shape=None, with_captions=None, fast=False):
         W, H = round(W * DRAFT) // 2 * 2, round(H * DRAFT) // 2 * 2
     if with_captions is not None:
         tl['captions'] = bool(with_captions)
-    return e, tl, W, H, captions(eid, e, tl)
+    lines = captions(eid, e, tl)
+    if lines and not can_draw_text():
+        raise ValueError(NO_TEXT)
+    return e, tl, W, H, lines
 
 
 def name_for(e, shape):
@@ -228,9 +249,6 @@ def run(eid, shape=None, with_captions=None, fast=False, out=None, said_=print, 
     """Export the edit. said_(progress 0-100, what is happening) tells how far it is. -> the finished file's path."""
     e, tl, W, H, lines = plan(eid, shape, with_captions, fast)
     shp = shape_of(e, tl)
-    if lines and not can_draw_text():
-        log('export: this ffmpeg cannot draw text (it was built without libass); exporting without captions')
-        lines = []
     clips = {c['id']: c for c in e['clips']}
     at, total = starts(tl)
     over = [o for o in tl['over'] if o['at'] < total - 0.05]
@@ -308,7 +326,7 @@ def run(eid, shape=None, with_captions=None, fast=False, out=None, said_=print, 
         d = os.path.join(footage.folder(eid), 'exports'); os.makedirs(d, exist_ok=True)
         final = out or os.path.join(d, name_for(e, shp))
         part = os.path.join(tmp, 'out.mp4')
-        go(['ffmpeg', '-v', 'error', '-y', *ins, '-filter_complex', ';'.join(fc), '-map', '[vo]', '-map', '[ao]', '-t', f'{total:.3f}', '-r', str(FPS),
+        go([ffmpeg(), '-v', 'error', '-y', *ins, '-filter_complex', ';'.join(fc), '-map', '[vo]', '-map', '[ao]', '-t', f'{total:.3f}', '-r', str(FPS),
             '-c:v', 'libx264', '-preset', 'veryfast' if fast else 'medium', '-crf', '24' if fast else '18', '-pix_fmt', 'yuv420p',
             '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', part], weight=36, base=63, length=total)
         os.makedirs(os.path.dirname(os.path.abspath(final)), exist_ok=True)
