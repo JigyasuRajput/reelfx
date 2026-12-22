@@ -157,6 +157,23 @@ In Claude or any MCP agent: *"make 3 shorts from https://youtu.be/…"*. `analyz
 
 Also in the repo (earlier work, still usable): `reelfx clean` (giant word behind the head + karaoke captions + punch-ins) and `reelfx worldswap` (portal into an AI-generated world).
 
+### Halo: the flying camera
+
+Pick **Halo** (or `reelfx halo IN.mp4`). There is no AI in it: each line you say becomes one shot, from your words, your pauses and the free space round you.
+
+| You say | You get |
+|---|---|
+| your first line | its words hang at different depths and the camera flies through them; the key word rises behind you |
+| "not a ...", "no ..." | the words beside you or round your head, the last one crossed out |
+| "the words, the cuts, the camera" | each thing in its own place, the camera flies from one to the next |
+| "drop your clips" | moments of your own video fall onto a timeline |
+| "follow and comment EDIT" | the ask, as big as the frame |
+| "I will send you ..." | typed in a message bubble |
+
+**Filming for it:** sit 2 to 3 m from the phone, phone on a stand, empty wall above you, light in front of you. If you fill the frame, Halo says so and lets the words move instead of the camera.
+
+**Change it:** `--words FREE,LAPTOP` picks the big words, `--accent ember|volt|ice|rose` the colour. Every shot is in `<work>/build/plan_halo.json`. **Your own sounds:** put files named `zoom-in-swoosh`, `shutter-click`, `keyboard-typing` and `key-collect` in a library folder (`reelfx library add DIR`); without them it uses the free sounds that come with reelfx.
+
 ## 3D effects pack
 
 | Effect | What it does | Command |
@@ -407,6 +424,7 @@ reelfx is MIT-licensed (see `LICENSE`). It calls these tools as separate program
 | U-2-Net `u2net_human_seg` (downloaded by HyperFrames) | person matte | Apache-2.0 |
 | [Three.js](https://threejs.org) 0.181 (loaded from jsDelivr in the composition) | 3D effects | MIT |
 | [GSAP](https://gsap.com) 3.15 (loaded from jsDelivr in the composition) | animation timeline | GSAP "Standard No Charge" licence: free, including commercial use, but not OSI open source; not bundled here |
+| Inter Tight (Google Fonts, bundled in `reelfx/looks/flight`) | Halo's white words | SIL OFL 1.1 (licence file included) |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) + OpenAI Whisper weights | word-level transcription | MIT / MIT |
 | [mflux](https://github.com/filipstrand/mflux) + FLUX.1 [schnell] | world-swap backgrounds | MIT / Apache-2.0 |
 | [FFmpeg](https://ffmpeg.org) | cutting, encoding | LGPL/GPL (invoked as an external program) |

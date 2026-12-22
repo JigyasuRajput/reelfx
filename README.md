@@ -101,6 +101,7 @@ A template is the whole edit in one go. Effects (text styles, overlays, zooms, a
 | **Glass** | frosted glass panes, shatter transition | Pro |
 | **Paper Cut** | paper collage, scissor cuts, ransom letters | Pro |
 | **Float** | your clip in a glass frame floating over a moving gradient, 3D glass words | ⚡ Fast |
+| **Halo** | no subtitles: words hang in your room and the camera flies to them, dives through your first line, big words stand behind you | New |
 | **Spiral** | your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing spiral lines wind round a few of them | New |
 | **Phonk** | hard fan edit: crushed picture, glowing typed caps, red flash on shouts, a blur that snaps into a slow-motion reaction with the punchline on the beat drop | ⚡ Fast, new |
 | **Gallery** | your own pictures, screenshots or clips stand up in 3D behind you, in your real room, and turn past as you talk | New |

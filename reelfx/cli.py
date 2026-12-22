@@ -188,6 +188,10 @@ def main(argv=None):
     fl.add_argument('--words', help='hero words for the 3D glass titles, comma-separated (default: picked by the editor brain)')
     fl.add_argument('--no-captions', action='store_true')
 
+    hl = sub.add_parser('halo', help='no subtitles: every word becomes part of the shot, huge behind you, curved round your head, swept across your chest, flying past the camera'); common(hl)
+    hl.add_argument('--words', help='key words to stand behind you, comma-separated (default: picked from the talk)')
+    hl.add_argument('--accent', choices=['ember', 'volt', 'ice', 'rose'], help='the one colour next to white (default ember)')
+
     sp = sub.add_parser('spiral', help='your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing 3D spiral lines wind round them (in front of and behind you)'); common(sp)
     sp.add_argument('--words', help='hero words for the 3D titles, comma-separated (default: picked by the editor brain)')
     sp.add_argument('--palette', choices=['ice', 'neon', 'gold', 'lime'], help='spiral and glow colours (default: ice)')
@@ -572,6 +576,18 @@ def main(argv=None):
         os.makedirs(work, exist_ok=True)
         r = dict(src=os.path.abspath(a.input), W=W, H=H, work=work)
         times = clone.build(r, plan_file=a.plan, captions=not a.no_captions)
+        project.check(work)
+        log('snapshots ->', project.snapshot(work, times))
+        if not a.no_render:
+            project.render(work, out, 'draft' if a.draft else 'looks'); print(out)
+        else:
+            print(work)
+        return
+    if look == 'halo':                          # the words are the edit; the cutout lets them go behind you
+        r = prep.prepare(a.input, work, a.format, cut=not a.no_cut, start=a.start, end=a.end, smart=a.smart)
+        from .looks import halo
+        times = halo.build(r, replan=a.replan, accent=a.accent, words=[w.strip() for w in a.words.split(',')] if a.words else None)
+        smart_cues(r, a, work)
         project.check(work)
         log('snapshots ->', project.snapshot(work, times))
         if not a.no_render:

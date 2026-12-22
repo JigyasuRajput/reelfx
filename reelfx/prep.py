@@ -162,6 +162,78 @@ def refine(words, db, hop=0.01):
         w['db'] = round(max(span) if span else -60, 1)
 
 
+def voice_level(db):
+    """dB above which a clip counts as heard: well under the voice, a little over the room."""
+    s = sorted(db); loud, floor = s[int(len(s) * 0.9)], s[int(len(s) * 0.1)]
+    return min(max(loud - 23, floor + 7, -50), loud - 14)
+
+
+def drop_silence(segs, db, hop=0.01, longest=0.34, keep=0.11):
+    """Take real silence out of the kept parts, also when it hides inside a word's time: a breath stays on both sides."""
+    if not db:
+        return segs
+    thr, quiet, r = voice_level(db), [], None
+    on = [max(db[max(k - 1, 0):k + 2]) > thr for k in range(len(db))]
+    k = 0
+    while k < len(on):                                     # a click or a bump (under 50 ms) in the middle of a pause is not voice
+        if on[k]:
+            e = k
+            while e < len(on) and on[e]:
+                e += 1
+            if e - k < 8 and not any(on[max(k - 15, 0):k]) and not any(on[e:e + 15]):
+                on[k:e] = [False] * (e - k)
+            k = e
+        else:
+            k += 1
+    for k, v in enumerate(on + [True]):
+        if not v and r is None:
+            r = k
+        elif v and r is not None:
+            if (k - r) * hop > longest:
+                quiet.append((r * hop + keep, k * hop - keep))
+            r = None
+    for a, b in quiet:
+        nxt = []
+        for x, y in segs:
+            if b <= x or a >= y:
+                nxt.append((x, y)); continue
+            if a - x > 0.1:
+                nxt.append((x, round(a, 3)))
+            if y - b > 0.1:
+                nxt.append((round(b, 3), y))
+        segs = nxt
+    return segs
+
+
+def tighten(words, db, hop=0.01):
+    """Whisper stretches a word over the silence after it (or before it), so that pause was never cut. Each word is held to the part
+    of it that can be heard; a lone click or bump after the voice has stopped does not count as voice. -> the words, new times."""
+    if not db or not words:
+        return words
+    thr = voice_level(db)
+    out = []
+    for w in words:
+        i, j = int(w['t0'] / hop), min(int(w['t1'] / hop), len(db)); on = [k for k in range(i, j) if max(db[max(k - 1, 0):k + 2]) > thr]
+        w = dict(w)
+        if on:
+            runs = [[on[0], on[0]]]
+            for k in on[1:]:
+                if k - runs[-1][1] > 12:
+                    runs.append([k, k])
+                runs[-1][1] = k
+            keep = [r for r in runs if r[1] - r[0] >= 7] or [max(runs, key=lambda r: r[1] - r[0])]
+            while len(keep) > 1 and keep[-1][0] - keep[-2][1] > 30:      # voice, then a third of a second of nothing: the word is over
+                a, b = keep[-2], keep[-1]
+                keep.remove(b if a[1] - a[0] >= 0.5 * (b[1] - b[0]) else a)
+            a, b = keep[0][0] * hop, (keep[-1][1] + 1) * hop
+            if a - w['t0'] > 0.12:
+                w['t0'] = round(a - 0.02, 3)
+            if w['t1'] - b > 0.12:
+                w['t1'] = round(max(b + 0.03, w['t0'] + 0.05), 3)
+        out.append(w)
+    return out
+
+
 # ---------------------------------------------------------------- silence cut
 def segments(words, dur, cut=True):
     if not cut or not words:
@@ -562,6 +634,12 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
         remember_whole(orig, words)
     if apply_fixes(words, orig, float(start or 0)):     # words you corrected in the app
         json.dump(words, open(f'{b}/words_src.json', 'w'), indent=0)
+    heard = None
+    if cut and words:                                   # pauses are cut by what is heard, not by where Whisper says a word ends
+        wav = f'{b}/heard.wav'
+        if not fresh(wav, src):
+            run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '16000', wav])
+        heard = loudness(wav); words = tighten(words, heard)
     cuts = []
     if smart and words:                                 # editor brain: drop fillers and retakes, then cut those spans out
         from .brain import smart_cut
@@ -569,6 +647,8 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
         json.dump(cuts, open(f'{b}/cuts.json', 'w'), indent=1)
         log(f'smart cut: {len(cuts)} fillers/retakes removed')
     segs = segments(words, info['dur'], cut)
+    if heard:
+        segs = drop_silence(segs, heard)
     for c in cuts:                                      # subtract each cut span from the kept segments
         a0, a1 = c['t0'] - 0.02, c['t1'] + 0.02
         nxt = []
