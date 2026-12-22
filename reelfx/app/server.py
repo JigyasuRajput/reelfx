@@ -194,6 +194,13 @@ def update(j, log):
         snd = size.endswith('(sound)')
         j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
         j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
+    sm = re.findall(r'speech model: (\d+)% of', txt)
+    if sm and 'whisper' not in txt.rsplit('speech model: ', 1)[-1]:      # the first video on this computer
+        if 'speech model: ready' in txt or int(sm[-1]) >= 100:
+            j['stage'] = 'Checking the speech model'
+        else:
+            j['progress'] = max(j['progress'], 2 + int(sm[-1]) * 12 // 100)
+            j['stage'] = f'Getting the speech model, only this once · {sm[-1]}% of 1.6 GB'
     j['tail'] = txt[-600:]
 
 
@@ -761,6 +768,14 @@ def restart():
     SERVER['srv'].shutdown()
 
 
+def early_model():
+    from .. import model
+    try:
+        model.get()
+    except SystemExit as e:                                # the first job that needs it tries again and says so on the page
+        print(e, flush=True)
+
+
 def main(port=8765, open_browser=True):
     os.makedirs(PROJ, exist_ok=True); os.makedirs(PREV, exist_ok=True)
     srv = SERVER['srv'] = ThreadingHTTPServer(('127.0.0.1', port), H)
@@ -768,6 +783,9 @@ def main(port=8765, open_browser=True):
     print(f'reelfx app running at {url}  (Ctrl+C to stop)', flush=True)
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
+    from .. import model
+    if not model.find():                                   # the installer's download was cut short: get it while they look around
+        threading.Thread(target=early_model, daemon=True).start()
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

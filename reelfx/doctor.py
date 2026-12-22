@@ -1,9 +1,8 @@
 """`reelfx doctor`: check every dependency and say exactly how to fix what's missing.
 `reelfx doctor --fix` also downloads a Whisper model when none is found."""
-import os, shutil, subprocess, sys, urllib.request
+import os, shutil, subprocess, sys
+from . import model
 
-MODEL_URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin'
-MODEL_DIR = os.path.expanduser('~/.cache/reelfx')
 _C = sys.stdout.isatty()
 OK, BAD, WARN = [f'\033[{c}m{m}\033[0m' if _C else m for c, m in (('32', '✓'), ('31', '✗'), ('33', '!'))]
 
@@ -14,30 +13,6 @@ def _ver(cmd, timeout=20):
         return (out.stdout or out.stderr).strip().splitlines()[0] if (out.stdout or out.stderr).strip() else ''
     except Exception:
         return ''
-
-
-def _model():
-    try:
-        from .util import whisper_model
-        return whisper_model()
-    except SystemExit:
-        return None
-
-
-def download_model(url=MODEL_URL, dest_dir=MODEL_DIR):
-    os.makedirs(dest_dir, exist_ok=True)
-    dest = os.path.join(dest_dir, url.rsplit('/', 1)[1])
-    tmp = dest + '.part'
-    print(f'downloading {os.path.basename(dest)} (~1.6 GB) -> {dest_dir}')
-    with urllib.request.urlopen(url) as r, open(tmp, 'wb') as f:
-        total, done = int(r.headers.get('Content-Length') or 0), 0
-        while chunk := r.read(1 << 20):
-            f.write(chunk); done += len(chunk)
-            if total:
-                print(f'\r  {done * 100 // total:3d}%  {done >> 20} / {total >> 20} MB', end='', flush=True)
-    os.replace(tmp, dest)
-    print('\n  done')
-    return dest
 
 
 def main(fix=False):
@@ -75,11 +50,14 @@ def main(fix=False):
         if major and major < 22:
             check('node version', False, v, 'Node 22+ needed for HyperFrames: ' + hints['node'])
 
-    m = _model()
+    m = model.find()
     if not m and fix:
-        m = download_model()
+        try:
+            m = model.get()
+        except SystemExit as e:                            # (the rest is still worth checking)
+            print(e)
     check('whisper model', bool(m), m or 'none found',
-          f'reelfx doctor --fix   (downloads large-v3-turbo to {MODEL_DIR}), or set REELFX_WHISPER_MODEL')
+          'reelfx gets it by itself with your first video (1.6 GB, once). To get it now: reelfx doctor --fix')
 
     from .util import HF
     if shutil.which('npx'):

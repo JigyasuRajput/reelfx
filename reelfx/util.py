@@ -80,16 +80,9 @@ def which_or(env, *candidates):
 
 
 def whisper_model():
-    m = os.environ.get('REELFX_WHISPER_MODEL')
-    if m:
-        return os.path.expanduser(m)
-    for d in ['~/.cache/whisper', '~/.cache/reelfx', '~/models', '/opt/homebrew/share/whisper-cpp']:
-        for name in ['ggml-large-v3-turbo.bin', 'ggml-large-v3.bin', 'ggml-medium.en.bin', 'ggml-medium.bin',
-                     'ggml-small.en.bin', 'ggml-base.en.bin']:
-            p = os.path.expanduser(os.path.join(d, name))
-            if os.path.exists(p):
-                return p
-    sys.exit('reelfx: no whisper.cpp model found. Set REELFX_WHISPER_MODEL=/path/to/ggml-*.bin (see README).')
+    """The speech model's path. Downloads it the first time (see model.py)."""
+    from . import model
+    return model.get()
 
 
 def theme(name):
