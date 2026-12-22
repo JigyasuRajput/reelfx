@@ -50,12 +50,12 @@ const CHAT = (() => {
   }
   function draw(down) {
     if (!S.edit) return; const l = $('chat'), low = down || l.scrollHeight - l.scrollTop - l.clientHeight < 60, off = !C.ai;
-    const key = JSON.stringify([C.ms, C.busy && C.busy.step, off, C.cc, S.edit.clips.map(c => [c.id, c.film, !!c.poster])]);
+    const key = JSON.stringify([C.ms, C.busy && C.busy.step, C.busy && C.busy.steps, off, C.cc, S.edit.clips.map(c => [c.id, c.film, !!c.poster])]);
     if (key !== C.key) { C.key = key;
       const first = C.ms.length ? '' : `<div class="hello"><h3>${off ? 'Tell an AI what to make' : 'What should we make?'}</h3><p>${off ? 'Connect your Claude and type what you want. It reads what is said in your clips, shows you a plan, and makes the edit on your timeline.' : 'You see a plan before anything changes. Every edit can be undone.'}</p>
         ${off ? '' : `<div class="ideas">${IDEAS.map(t => `<button class="btn" data-idea="${esc(t)}">${esc(t)}</button>`).join('')}</div>`}<button class="btn quiet" data-rough>First cut without AI</button></div>`;
-      l.innerHTML = first + C.ms.map((m, i) => `<div class="msg ${m.who}${m.bad ? ' bad' : ''}" data-i="${i}"><p>${esc(m.text)}</p>${m.plan ? plan(m) : ''}${m.tokens ? `<small class="tok" title="What this answer used of your AI plan">${k(m.tokens)} tokens</small>` : ''}</div>`).join('')
-        + (C.busy ? `<div class="msg ai work"><p>${esc(C.busy.step)}…</p><div class="busy any"><i></i></div></div>` : '');
+      l.innerHTML = first + C.ms.map((m, i) => `<div class="msg ${m.who}${m.bad ? ' bad' : ''}" data-i="${i}"><p>${esc(m.text)}</p>${m.steps ? `<details class="steps"><summary>How I made it · ${m.steps.length} steps</summary>${steps(m.steps)}</details>` : ''}${m.plan ? plan(m) : ''}${m.tokens ? `<small class="tok" title="What this answer used of your AI plan">${k(m.tokens)} tokens</small>` : ''}</div>`).join('')
+        + (C.busy ? `<div class="msg ai work">${C.busy.steps && C.busy.steps.length ? steps(C.busy.steps) : ''}<p>${esc(C.busy.step)}…</p><div class="busy any"><i></i></div></div>` : '');
       l.querySelectorAll('[data-idea]').forEach(b => b.onclick = () => { $('say').value = b.dataset.idea; grow(); $('say').focus(); });
       l.querySelectorAll('[data-rough]').forEach(b => b.onclick = rough);
       l.querySelectorAll('[data-do]').forEach(b => b.onclick = () => { const m = C.ms[b.closest('.msg').dataset.i]; b.dataset.do === 'make' ? make(m) : state(m, 'no'); });
@@ -65,6 +65,7 @@ const CHAT = (() => {
     $('talk').hidden = off; $('join').hidden = !off; if (off) joinBox(); $('go').textContent = C.busy ? 'Stop' : 'Send'; $('go').classList.toggle('main', !C.busy);
     $('tabTalk').innerHTML = 'Chat' + (!C.on && C.busy ? ' <i class="dot"></i>' : '');
   }
+  const steps = (l) => `<ol class="steps">${l.map(t => `<li>${esc(t)}</li>`).join('')}</ol>`;      // what it did, in order: it shows its work
   function see(cid, t, secs) {                                 // play that moment in the clip, before anything is made
     const c = clipOf(cid); if (!c) return toast('That clip is not in the edit any more.'); S.sel = cid; TL.mode('clip'); window.draw(); const v = document.getElementById('vid'); if (!v) return;
     v.currentTime = +t; S.stop = +t + +secs; v.play().catch(() => {});
