@@ -25,7 +25,7 @@ def _text(x):
         return str(x['hero'].get('text') or '')
     if x.get('text') or x.get('word'):
         return str(x.get('text') or x['word'])
-    if isinstance(x.get('words'), list) and 'shot' in x:                   # Halo: a line flown through
+    if isinstance(x.get('words'), list) and ('shot' in x or 'move' in x):      # Halo: a line at a time
         return ' '.join(str(w.get('w', '')) for w in x['words'])
     return ''
 
@@ -75,7 +75,7 @@ def _plan(p, ws, dur):
                         if i and not x.get('hero'):
                             moves.append((a, a + 0.8, 'Frame moves'))
                     else:
-                        n = next((x[k] for k in ('scene', 'shot', 'look', 'kind', 'cam') if isinstance(x.get(k), str)), None)
+                        n = next((x[k] for k in ('scene', 'shot', 'move', 'look', 'kind', 'cam') if isinstance(x.get(k), str)), None)
                         if n:
                             nxt = next((y.get('t0', y.get('t')) for y in v[i + 1:] if isinstance(y, dict)), dur)
                             moves.append((a, z if z is not None else nxt, nice(n)))

@@ -627,9 +627,16 @@ function selectTpl(id) {
   $('optPalette').style.display = S.tpl.opts.includes('palette') ? '' : 'none';
   if (S.tpl.palettes) $('palette').innerHTML = '<option value="">Auto</option>' + S.tpl.palettes.map(p => `<option>${p}</option>`).join('');
   if (S.rowsOf !== id) S.rows = null;
-  drawTl(); setFormat(S.tpl.fmt); if (!S.autoTpl && $('bestTpl').value !== id) $('bestTpl').value = id; refresh();
+  drawTl(); setFormat(S.fmtPick || S.tpl.fmt); if (!S.autoTpl && $('bestTpl').value !== id) $('bestTpl').value = id; refresh();
 }
 function setFormat(v) { S.format = v; document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); fitFrame(); }
+function pickFormat(v) {                                 // your choice: it stays when you change the template
+  S.fmtPick = v; if (v === S.format) return;
+  setFormat(v); if ($('hfp').style.display === 'block') fitPlayer();
+  if (S.liveJob && S.liveJob !== true && S.liveDrop !== S.liveJob) {     // a preview in the old shape is still being made: stop it, or the new one waits for it
+    S.liveDrop = S.liveJob; api(`/api/job/${S.liveJob}/cancel`, {}).catch(() => {});
+  }
+}
 function fitFrame() {                                    // the preview frame takes the export shape, cropped the same way
   const f = $('frame'), [a, b] = S.format.split(':').map(Number); if (!f) return;
   const box = f.parentElement.getBoundingClientRect(); let h = box.height, w = h * a / b;
@@ -726,13 +733,15 @@ async function liveTick() {
   if (sig !== S.livePend) { S.livePend = sig; S.liveAt = Date.now(); if (!S.liveShow) return; }
   if (Date.now() - S.liveAt < 1200 && !S.liveShow) return;   // wait until you stop changing things
   S.liveJob = true; const first = !S.liveReady;
-  const tplName = S.tpl.name, newTpl = S.liveTpl !== S.tpl.id;
+  const newShape = !!S.liveSig && JSON.parse(S.liveSig).format !== S.format;
+  const tplName = S.tpl.name + (S.format === S.tpl.fmt && !newShape ? '' : ' in ' + S.format), newTpl = S.liveTpl !== S.tpl.id || newShape;
   liveLabel(first ? 'Building…' : 'Updating…', true);
   const busy = (on, stage, pct) => { $('busy').classList.toggle('on', on); if (on) { $('busyT').textContent = 'Building ' + tplName + '…';
     $('busyS').textContent = stage || 'Starting'; $('busyBar').style.width = (pct || 2) + '%'; } };
   if (newTpl) { showVid('pv'); busy(true); }
   try {
     const { job } = await api('/api/render', { ...JSON.parse(sig), live:true }); S.liveJob = job;
+    if (S.format !== JSON.parse(sig).format) { S.liveDrop = job; api(`/api/job/${job}/cancel`, {}).catch(() => {}); }
     while (true) {
       await new Promise(r => setTimeout(r, 700));
       const j = await api('/api/job/' + job);
@@ -749,6 +758,7 @@ async function liveTick() {
             await new Promise(r => setTimeout(r, 250)); try { p.seek(Math.max(0, toEdit(ft) - 0.6)); p.play(); } catch (e) {}
           })();
         }
+      } else if (S.liveDrop === job) { S.liveDrop = null; liveLabel('Preview', false);
       } else { liveLabel('Preview ⚠', false); setStage('⚠ Preview: ' + (j.error || (j.tail || '').split('\n').slice(-2).join(' ') || 'failed'), 0); S.liveSig = sig; }
       break;
     }
@@ -756,7 +766,7 @@ async function liveTick() {
   busy(false); S.liveJob = null; S.liveShow = false;
 }
 setInterval(liveTick, 500);
-document.querySelectorAll('#fmtSeg button').forEach(b => b.onclick = () => setFormat(b.dataset.v));
+document.querySelectorAll('#fmtSeg button').forEach(b => b.onclick = () => pickFormat(b.dataset.v));
 ['capSw','smartSw','cutSw'].forEach(id => $(id).onclick = () => $(id).classList.toggle('on'));
 
 let FXPREV = new Set();
@@ -1071,7 +1081,7 @@ async function upload(file) {
 }
 function loadProject(j, name) {
   {
-    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[], pics:[], cards:[] }); renderPics();
+    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
     $('empty').style.display = 'none'; $('player').style.display = ''; $('vtabs').style.display = ''; $('vtPv').style.display = 'none'; $('vtOut').style.display = 'none'; showVid('src');
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
@@ -1228,7 +1238,7 @@ function fxLabel(g) {
   return ([...GLOW, ...MOTION, ...SHADERS].find(x => x[0] === g.type) || [0, g.type])[1];
 }
 function applyPlan(s) {
-  selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
+  S.fmtPick = s.format; selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
   S.cards = s.cards || [];
   S.cur = null; S.words = [...new Set((s.words || []).map(norm))]; renderChips();
   $('start').value = s.start != null ? s.start : ''; $('end').value = s.end != null ? s.end : '';
