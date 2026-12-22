@@ -14,6 +14,8 @@ Keys are stored only on this computer in ~/.reelfx/config.json (mode 600) and se
 Everything else in reelfx works without AI."""
 import json, os, re, shutil, subprocess, time, urllib.request, urllib.error
 
+from .over import TOP
+
 MODEL = 'claude-opus-5-5'
 CONFIG = os.path.expanduser('~/.reelfx/config.json')
 PROVIDERS = {   # id -> (name, default model, needs a key)
@@ -58,7 +60,7 @@ SCHEMA = {
         'captions_style': {'type': 'string', 'description': 'custom template caption style: ' + ' | '.join(TEXT_STYLES + ['none'])},
         'smart': {'type': 'boolean', 'description': 'add sound effects and overlays by meaning'},
         'cut': {'type': 'boolean', 'description': 'cut silences (custom template)'},
-        'effects': {'type': 'array', 'description': 'effects on parts of the video; only rendered with the custom template', 'items': {
+        'effects': {'type': 'array', 'description': 'effects on parts of the video; templates other than custom take only overlay, zoom, shake, bw and title', 'items': {
             'type': 'object',
             'properties': {
                 'type': {'type': 'string', 'enum': EFFECTS},
@@ -85,9 +87,10 @@ everything the request doesn't change (a follow-up like "remove the confetti" ch
 
 - Pick exactly one template from the catalog. Match it to the delivery and the content (the catalog says what each is for).
 - Hero words: 0-4 words copied exactly from the transcript that carry the idea (nouns, contrasts, numbers), never filler.
-- Effects (text styles on a part, overlays, zoom, shake, black-and-white, titles, focus blur, colour room) only render with
-  the "custom" template (Captions & Effects), which keeps the whole video. If the user asks for those, pick "custom";
-  with any other template, effects must be []. Effect times are source seconds inside the video; 1.5-3 s each.
+- Effects: overlay, zoom, shake, bw (black-and-white) and title go on top of any template. Other templates have their own effects
+  already, so add these there only when the user asks, and keep the ones in the current edit. Text styles on a part, focus blur,
+  colour room and shaders only render with the "custom" template (Captions & Effects): pick it if the user asks for those.
+  Effect times are source seconds inside the video; 1.5-3 s each.
 - Shaders are effects too: "outline" (striped lines spread out from the body over the background), "halftone" (black ink dots like a
   pop-art print, on a flat colour), "thermal" (heat-camera colours), "silver" (the person turns to
   polished metal), "paper" (the person becomes a torn paper cutout in their own room, stop motion), "galaxy" (the person is filled with
@@ -414,7 +417,7 @@ def _clean(out, catalog, edl, duration):
             g['on'] = e.get('on') if t != 'outline' and e.get('on') in ('person', 'background', 'all') else None
             g['color'] = e.get('color') if e.get('color') in SHADER_COLORS[t] else None
         fx.append(g)
-    out['effects'] = fx if out['template'] == 'custom' else []
+    out['effects'] = fx if out['template'] == 'custom' else [g for g in fx if g['type'] in TOP]
     cards = []
     for c in (out.get('cards') or []) if out['template'] == 'room' else []:
         if isinstance(c, dict) and str(c.get('word') or '').strip():

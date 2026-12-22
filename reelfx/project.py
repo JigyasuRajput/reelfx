@@ -39,6 +39,8 @@ def check(work):
     """HyperFrames' check (lint, runtime, layout) plus the Reels/TikTok/Shorts safe zones on 9:16 edits.
     Words behind the head and captions over the picture overlap on purpose, so only errors and safe-zone problems are logged.
     Writes build/safezone.json ({red, amber}) for the app and agents. Skipped for the app's live preview builds."""
+    from . import over
+    over.apply(work)                                   # every template passes here right after its build
     if os.environ.get('REELFX_LIVE') == '1':
         return True
     import json as _json
