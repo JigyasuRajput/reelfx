@@ -4,3 +4,4 @@ __pycache__/
 demo/
 *.reelfx/
 .DS_Store
+install-python.log

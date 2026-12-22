@@ -96,7 +96,7 @@ if (Test-Path $venv) { Remove-Item -Recurse -Force $venv }
 $vpy = Join-Path $venv 'Scripts\python.exe'
 if (-not (Test-Path $vpy)) { throw "Could not create a Python venv in $venv." }
 & $vpy -m pip install -q --upgrade pip 2>$null | Out-Null
-& $vpy -m pip install -q numpy anthropic mcp
+& $vpy -m pip install -q --retries 8 --timeout 30 numpy anthropic mcp
 if ($LASTEXITCODE -ne 0) { throw 'pip could not install numpy. Check your internet connection and run this again.' }
 Write-Host "python: $(& $vpy --version) -> $venv"
 
