@@ -250,8 +250,9 @@ def build(r, replan=False, words=None, accent=None):
                 snd.append((a,) + cue(lib, 'hit', i, 0.7, 0.16)); last_sound = a
         elif mv == 'arc':
             n = sum(len(show(q['w'])) + 0.7 for q in items); R = min(max(HWID * 0.5, hh * 0.34) + 30 * k, W * 0.43); up = cy - hh * 0.5 + R - 26 * k; fs = min(96 * k, R * math.pi * 0.8 / (n * 0.58))
-            if up - R - fs * 0.8 < top_safe:               # no air above the head: the arc sits on the hair
-                up = top_safe + R + fs * 0.8
+            top = cy - (cy - top_safe) / (s + 0.035) + 6 * k   # the bar's edge as it will be once the camera has moved in
+            if up - R - fs * 0.95 < top:                   # no air above the head: the arc sits on the hair
+                up = top + R + fs * 0.95
             curve(i, f'a{i}', f'M{cx - R:.0f},{up:.0f} A{R:.0f},{R:.0f} 0 0 1 {cx + R:.0f},{up:.0f}', items, fs, t1, front, hero=hero, z=38)
             for q in [q for q in trk if t0 < q[0] < t1]:   # it stays with your head
                 js.append(f'tl.to("#a{i}s", {{x:{q[1] - cx:.0f}, y:{(q[2] + hh * 0.5) - cy:.0f}, duration:0.25, ease:"none"}}, {q[0] - 0.125:.3f});')
