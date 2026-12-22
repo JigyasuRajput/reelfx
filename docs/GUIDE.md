@@ -65,7 +65,11 @@ They are loud: 2 to 3 seconds on a hook or a strong word works best (20 seconds 
 
 **Sounds and VFX tabs:** browse your own sound and overlay library (every folder you added with `reelfx library add`), listen or watch, then click to add one at the playhead or drag it onto the timeline.
 
-These run on the **Captions & Effects** template: your full video, no cuts unless you switch them on. From the terminal: `reelfx custom clip.mp4 --captions-style neon` or `--edits edits.json`.
+**On top of any template:** Punch zoom, Shake, Black & white, Title, Sounds and VFX go over the template you picked, and the template stays as it is. Text styles, Focus blur, Colour room and Shaders change you or the captions, so they need **Captions & Effects**; the app asks before it switches.
+
+**The timeline** shows the whole edit: your video with the cut parts striped, then the template's words, moves and sounds, then your own effects. Click anything to jump there.
+
+**Captions & Effects** is your full video, no cuts unless you switch them on. From the terminal: `reelfx custom clip.mp4 --captions-style neon` or `--edits edits.json`.
 
 Everything runs on your machine. Projects live in `~/.reelfx/projects`, and template preview clips go in `~/.reelfx/previews/<template>.mp4`.
 

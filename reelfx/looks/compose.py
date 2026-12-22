@@ -12,8 +12,8 @@ edits.json:
                  {"type": "title",   "text": "DAY 1", "t0": 0, "t1": 2} ] }        # your own big text
 Times are in seconds of the video as you see it in the app (source time, minus --start). With silence cutting
 on, they are mapped through the cut so the effects stay on the same words."""
-import html, json, os
-from .. import project, sfx as SFX, brain, library, shaders
+import json, os
+from .. import project, sfx as SFX, brain, over, shaders
 from ..util import log
 from .common import groups, clean
 from . import textfx
@@ -26,9 +26,6 @@ BGCOLORS = ['linear-gradient(160deg,#ff5f6d,#ffc371)', 'linear-gradient(160deg,#
 def needs_cutout(edits):
     return any(s.get('type') in BODY | THREED or s.get('type') in shaders.NAMES and shaders.needs_cutout(s['type'], s.get('on'))
                for s in edits.get('segments', []))
-
-
-OVERLAY_SFX = {'confetti': 'pop', 'explosion': 'boom', 'fire': 'whoosh', 'glitch': 'glitch', 'light': 'shimmer', 'speed': 'swoosh'}
 
 
 def build(r, edits, captions=True):
@@ -44,12 +41,9 @@ def build(r, edits, captions=True):
         if z - a > 0.05:
             segs.append(dict(s, t0=round(a, 3), t1=round(z, 3)))
     keys = [h['t'] for h in brain.analyze(ws, dur)['heroes']] if ws else []
-    k = min(W, H) / 1080
     snd = SFX.write_all(A)
     css = [textfx.FONTS, f'''      #stage {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; transform-origin:50% 40%; }}
-      .bw {{ position:absolute; left:0; top:0; width:{W}px; height:{H}px; background:#808080; mix-blend-mode:saturation; z-index:20; pointer-events:none; }}
-      .ttl {{ position:absolute; left:{round(W * 0.06)}px; right:{round(W * 0.06)}px; top:{round(H * 0.12)}px; z-index:45; text-align:center; color:#fff;
-              font-family:"Anton"; text-transform:uppercase; line-height:0.95; text-shadow:0 8px 30px rgba(0,0,0,.55); }}''']
+''' + over.css(W, H)]
     body = ['      <div id="stage">',
             f'      <video id="cam" class="clip full" src="assets/cam.mp4" data-start="0" data-media-start="0" data-duration="{dur:.3f}" data-track-index="1" data-has-audio="true"></video>',
             '      </div>']
@@ -79,19 +73,11 @@ def build(r, edits, captions=True):
             c, h, j = textfx.render(style, gs, W, H, keys, prefix=f'tx{n}', dur_end=dur, track=60 + n * 2, stops=stops)
             css.append(c); body += ['      ' + x for x in h]; js += j
     # other segments
-    vfx, used, lib_sfx = [], {}, []
-    _lib = {}
-    LIB = lambda: _lib.setdefault('m', library.by_key())
     for i, s in enumerate(segs):
         a, z = s['t0'], s['t1']
-        if s['type'] == 'zoom':
-            js += [f'tl.to("#stage", {{scale:1.16, duration:0.22, ease:"power3.out"}}, {a:.3f});', f'tl.to("#stage", {{scale:1, duration:0.3, ease:"power2.inOut"}}, {z:.3f});']
-            sounds.append((a, snd['whoosh'], 0.4, 0.25))
-        elif s['type'] == 'shake':
-            amp = W * 0.012
-            kf = ','.join(f'{{x:{amp * p:.1f}, y:{amp * q:.1f}, duration:0.04}}' for p, q in [(1, -1), (-1, 0.8), (0.7, 0.6), (-0.5, -0.5), (0.3, 0.3), (0, 0)])
-            js.append(f'tl.to("#stage", {{keyframes:[{kf}], repeat:{max(0, int((z - a) / 0.24) - 1)}}}, {a:.3f});')
-            sounds.append((a, snd['punch'], 0.4, 0.35))
+        top = over.layer(s, i, a, z, W, H, snd)            # zoom, shake, bw, title: the same as on top of any template
+        if top:
+            body += top[0]; js += top[1]; sounds += top[2]
         elif s['type'] == 'neon':
             col = s.get('color', '#ff2bd6')
             behind.append(cut(a, z, f'filter:brightness(0) drop-shadow(0 0 {max(3, W // 250)}px #fff) drop-shadow(0 0 {W // 60}px {col}) drop-shadow(0 0 {W // 25}px {col}) drop-shadow(0 0 {W // 14}px {col})'))
@@ -125,34 +111,6 @@ def build(r, edits, captions=True):
             if three and three != s['type']:
                 log(f'custom: one 3D effect per video; skipping {s["type"]} (already using {three})'); continue
             three = s['type']
-        elif s['type'] == 'bw':
-            body.append(f'      <div class="clip bw" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{20 + i % 2}"></div>')
-        elif s['type'] == 'title' and s.get('text'):
-            fs = round(min(200 * k, W * 0.88 / max(len(s['text']) * 0.48, 1)))
-            body.append(f'      <div id="tt{i}" class="clip ttl" data-start="{a:.3f}" data-duration="{z - a:.3f}" data-track-index="{24 + i % 2}" style="font-size:{fs}px">{html.escape(s["text"])}</div>')
-            js += [f'tl.fromTo("#tt{i}", {{opacity:0, scale:1.4, filter:"blur(10px)"}}, {{opacity:1, scale:1, filter:"blur(0px)", duration:0.3, ease:"power3.out"}}, {a:.3f});',
-                   f'tl.to("#tt{i}", {{opacity:0, duration:0.2}}, {max(z - 0.2, a):.3f});']
-            sounds.append((a, snd['click'], 0.3, 0.4))
-        elif s['type'] == 'sfx':                          # a sound picked from your library in the app
-            it = LIB().get(s.get('lib'))
-            if it and it['kind'] == 'sfx':
-                lib_sfx.append(dict(t=a, path=it['path'], len=min(z - a, 6), vol=float(s.get('vol', 1.0))))   # you picked it: full effect level (REELFX_SFX)
-        elif s['type'] == 'overlay' and s.get('lib'):        # a VFX clip picked from your library in the app
-            it = LIB().get(s['lib'])
-            if it and it['kind'] == 'vfx':
-                vfx.append(dict(t=a, dur=z - a, path=it['path'], blend=it.get('blend') or 'screen', query=it['id']))
-        elif s['type'] == 'overlay':
-            q = s.get('query', 'light leak')
-            res = [x for x in library.search(q, 'vfx', n=6) if x.get('blend') in ('screen', 'alpha')]
-            if not res:
-                log(f'custom: no overlay for {q!r} in the library (reelfx assets fetch "{q}" --kind vfx)'); continue
-            pick = next((x for x in res if x['id'] != used.get(q)), res[0]); used[q] = pick['id']
-            vfx.append(dict(t=a, dur=z - a, path=pick['path'], blend=pick['blend'], query=q))
-            sq = next((v for kk, v in OVERLAY_SFX.items() if kk in q), None)
-            if sq:
-                hit = library.search(sq, 'sfx', n=1)
-                if hit:
-                    vfx[-1]['sfx'] = hit[0]
     loud = [(x['t0'], x['t1']) for x in segs if x['type'] in ('halftone', 'thermal', 'silver', 'paper', 'galaxy')]
     if loud:                                             # captions over ink dots, heat colours, metal, pale paper or stars get a black outline, or they drown
         import re
@@ -197,9 +155,9 @@ def build(r, edits, captions=True):
         body.append(f'      <script>window.FX = {json.dumps(cfg)};</script>\n      <script type="module" src="assets/fx/{three}.js"></script>')
     body.append('      ' + project.audio_tags(sounds, dur))
     project.write(work, project.page(W, H, dur, '\n'.join(css), '\n'.join(body), js), 'reelfx-custom')
-    if vfx or lib_sfx:                                  # overlays (and their matching sounds) and library sounds through the cue layer
+    edl = over.from_library(segs)                       # overlays (and their matching sounds) and library sounds through the cue layer
+    if edl['vfx'] or edl['sfx']:
         from .. import cues
-        edl = dict(vfx=vfx, sfx=[dict(t=v['t'], path=v['sfx']['path'], builtin=v['sfx'].get('builtin')) for v in vfx if v.get('sfx')] + lib_sfx)
         cues.inject(work, W, H, dur, edl)
     log(f'custom: captions {edits.get("captions", "none")}, {len(segs)} effects ({", ".join(sorted({s["type"] for s in segs})) or "-"})')
     times = [0.5] + [s['t0'] + min(0.4, (s['t1'] - s['t0']) / 2) for s in segs[:6]] + [dur * 0.5, dur - 0.3]

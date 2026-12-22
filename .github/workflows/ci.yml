@@ -72,6 +72,19 @@ jobs:
       - name: Float (fast template)
         shell: cmd
         run: bin\reelfx.cmd float clip.mp4 --draft -o float.mp4
+      - name: Without whisper.cpp, or with half of it, the next video gets it back
+        shell: pwsh
+        run: |
+          $W = "$HOME\.reelfx\whisper"
+          foreach ($gone in 'whisper-cli.exe', 'whisper.dll') {
+            Remove-Item -Recurse -Force "$W\b5907", "$HOME\.reelfx\cache\transcripts", work_gone -ErrorAction SilentlyContinue
+            Get-ChildItem $W -Recurse -Filter $gone | Remove-Item -Force
+            $log = bin\reelfx.cmd prep clip.mp4 --work work_gone 2>&1 | Out-String
+            $code = $LASTEXITCODE; Write-Host $log
+            if ($code) { throw "without ${gone}: failed" }
+            if ($log -notmatch 'speech program: ready') { throw "without ${gone}: nothing was downloaded, so this proves nothing" }
+          }
+          bin\reelfx.cmd doctor
       - name: Captions & Effects
         shell: cmd
         run: bin\reelfx.cmd custom clip.mp4 --captions-style pop --draft -o custom.mp4
@@ -156,7 +169,7 @@ jobs:
         run: |
           mkdir -p ~/.cache/reelfx
           curl -sL -r 0-799999999 -o ~/.cache/reelfx/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
-          env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
+          env SHELL=/bin/zsh PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
       - name: A new terminal finds everything
         run: |
-          env -i HOME="$HOME" USER="$USER" TERM=xterm /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; cd /; reelfx doctor'
+          env -i HOME="$HOME" USER="$USER" SHELL=/bin/zsh TERM=xterm /bin/zsh -lic 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; cd /; reelfx doctor'

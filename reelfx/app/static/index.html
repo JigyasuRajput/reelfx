@@ -139,9 +139,9 @@
   .tlhead .t { font-weight:600; font-size:12.5px; }
   .tlhead .h { color:var(--faint); font-size:12px; flex:1; }
   .tl { position:relative; height:66px; transition:height .15s; border-radius:9px; background:var(--bg); border:1px solid var(--line); overflow:hidden; cursor:crosshair; user-select:none; }
-  .ticks { position:absolute; left:0; right:0; top:8px; height:14px; }
-  .ticks i { position:absolute; top:0; width:2px; height:12px; border-radius:1px; background:#2b2f37; }
-  .ticks b { position:absolute; top:-8px; bottom:-200px; width:0; border-left:1px dashed #fafafa55; pointer-events:none; }
+  .ticks { position:absolute; left:0; right:0; top:24px; height:10px; }
+  .ticks i { position:absolute; top:0; width:2px; height:8px; border-radius:1px; background:#ffffffb0; }
+  .ticks b { position:absolute; top:-24px; bottom:-200px; width:0; border-left:1px dashed #fafafa55; pointer-events:none; }
   .ticks b span { position:absolute; left:4px; top:-1px; font-size:10px; font-weight:500; color:var(--muted); white-space:nowrap; }
   .clips { display:none; width:440px; max-width:90vw; text-align:left; border:1px solid var(--line2); border-radius:16px; background:#0d0e11; padding:16px; }
   .clips h2 { font-size:16px; font-weight:650; letter-spacing:-0.02em; }
@@ -156,7 +156,18 @@
   .clips li button:disabled { opacity:.3; cursor:default; }
   .clips .row { display:flex; align-items:center; gap:10px; margin-top:12px; }
   .clips label { display:flex; align-items:center; gap:6px; color:var(--muted); font-size:12px; cursor:pointer; }
-  .trk { position:absolute; left:0; right:0; top:28px; bottom:4px; }
+  .trk { position:absolute; left:0; right:0; top:28px; }
+  .tlbody { display:grid; grid-template-columns:76px minmax(0,1fr); max-height:38vh; overflow-y:auto; }
+  .tlnames { position:relative; font-size:11px; color:var(--faint); } .tlnames span { position:absolute; left:0; line-height:18px; white-space:nowrap; }
+  @media (max-width:700px) { .tlbody { grid-template-columns:minmax(0,1fr); } .tlnames { display:none; } }
+  .film { position:absolute; left:0; right:0; top:0; height:34px; background:#141414 center/100% 100% no-repeat; opacity:.75; }
+  .cut { position:absolute; top:0; background:repeating-linear-gradient(135deg,#000d 0 4px,#333d 4px 7px); border-left:1px solid #fafafa; pointer-events:none; }
+  .cutl { position:absolute; width:1px; background:#ffffff14; pointer-events:none; }
+  .rw { position:absolute; height:16px; border-radius:4px; font-size:10px; font-weight:500; line-height:14px; padding:0 5px; overflow:hidden; white-space:nowrap; border:1px solid #000; background:#2a2a2a; color:#e5e5e5; cursor:pointer; }
+  .rw.words { background:#fafafa; color:#000; font-weight:600; } .rw.sounds { background:#1a1a1a; border-color:#3a3a3a; color:#a3a3a3; padding:0 3px; }
+  .rw:hover { box-shadow:0 0 0 1px #fafafa; z-index:2; }
+  .rwhint { position:absolute; left:8px; font-size:11px; color:var(--faint); line-height:18px; pointer-events:none; }
+  .seg-b.off { opacity:.35; border-style:dashed; }
   .seg-b { position:absolute; height:17px; border-radius:4px; font-size:10px; font-weight:600; color:#000; background:#e5e5e5 !important; padding:2px 8px; overflow:hidden; white-space:nowrap; border:1px solid #000; cursor:grab; }
   .seg-b:active { cursor:grabbing; }
   .seg-b.on { background:#fff !important; box-shadow:0 0 0 2px #fff, 0 2px 10px #000c; z-index:2; }
@@ -424,8 +435,9 @@
     </div>
     <div class="tlwrap">
       <div class="tlhead"><span class="t">Timeline</span><span class="h" id="selHint">Drop effects here · drag to select a part · click to seek</span><button class="btn ghost sm" onclick="clearSel()">Whole video</button></div>
-      <div class="tl" id="tl"><div class="ticks" id="ticks"></div><div class="trk" id="trk"></div><div class="sel" id="sel" style="display:none"></div><div class="ph" id="ph"></div><div class="dropMark" id="dropMark"><span></span></div></div>
-      <div class="scale" id="scale"><span>0:00</span></div>
+      <div class="tlbody"><div class="tlnames" id="tlNames"></div><div>
+      <div class="tl" id="tl"><div class="film" id="film"></div><div class="ticks" id="ticks"></div><div id="rows"></div><div class="trk" id="trk"></div><div class="sel" id="sel" style="display:none"></div><div class="ph" id="ph"></div><div class="dropMark" id="dropMark"><span></span></div></div>
+      <div class="scale" id="scale"><span>0:00</span></div></div></div>
     </div>
   </main>
 
@@ -508,6 +520,7 @@
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Close</button><button class="btn primary" id="useBtn" onclick="saveConnect()">Save &amp; use</button></div>
 </div></div>
 
+<div class="modal" id="swap" role="dialog" aria-modal="true" aria-labelledby="swT"><div class="box"><h3 id="swT"></h3><p id="swP"></p><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn ghost" id="swNo"></button><button class="btn primary" id="swYes">Switch</button></div></div></div>
 <div class="modal" id="off" role="alertdialog" aria-labelledby="offT"><div class="box"><h3 id="offT">reelfx is closed</h3><p>Open <b id="offW"></b>, type this and press Enter:</p><p><code style="font-size:15px;user-select:all">reelfx app</code></p><p>This page carries on by itself. Your videos are safe. Keep that window open while you edit.</p></div></div>
 <div class="modal" id="update" role="dialog" aria-modal="true" aria-labelledby="upT"><div class="box"><h3 id="upT">A new reelfx is ready</h3><div id="upBody"></div></div></div>
 
@@ -566,18 +579,18 @@ const libMatch = (x, q) => !q || (x.name + ' ' + x.folder).toLowerCase().include
 const esc = (v) => String(v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let AUD = null;
 function playLib(url, ev) { ev.stopPropagation(); if (AUD) { AUD.pause(); if (AUD.dataset.u === url) { AUD = null; return; } } AUD = new Audio(url); AUD.dataset.u = url; AUD.play().catch(() => {}); }
-function atHead(len) { const t = $('srcVid').currentTime || 0, d = dur(); const a = Math.max(0, Math.min(t, d - len)); return [a, Math.min(d, a + len)]; }
+function atHead(len) { const t = headTime(), d = dur(); const a = Math.max(0, Math.min(t, d - len)); return [a, Math.min(d, a + len)]; }
 function addLib(key) { const sp = FXS[key]; if (!sp || !S.project) return; addSeg({...sp}, S.sel || atHead(sp.type === 'sfx' ? 2 : 2.5)); }
 function renderSfx() {
   const items = (LIB.sfx || []).filter(x => libMatch(x, $('sfxQ').value));
-  items.forEach(x => FXS['lib_' + x.key] = {type:'sfx', lib:x.key, label:'♪ ' + esc(x.name)});
+  items.forEach(x => FXS['lib_' + x.key] = {type:'sfx', lib:x.key, label:'♪ ' + x.name});
   $('sfxList').innerHTML = LIB.sfx ? (items.map(x => `<div class="snd fxc" data-fx="lib_${x.key}" onclick="addLib('lib_${x.key}')">
       <button class="pl" onclick="playLib('${x.url}', event)">▶</button><span><b>${esc(x.name)}</b><small>${esc(x.folder)}</small></span><span class="add">+ Add</span></div>`).join('')
     || '<div class="muted">No sounds match. Add your own folder: <code>reelfx library add ~/my-sfx</code></div>') : '<div class="muted">Loading…</div>';
 }
 function renderVfx() {
   const items = (LIB.vfx || []).filter(x => libMatch(x, $('vfxQ').value));
-  items.forEach(x => FXS['lib_' + x.key] = {type:'overlay', lib:x.key, label:'✦ ' + esc(x.name)});
+  items.forEach(x => FXS['lib_' + x.key] = {type:'overlay', lib:x.key, label:'✦ ' + x.name});
   $('vfxList').innerHTML = LIB.vfx ? (items.map(x => `<button class="fxc" data-fx="lib_${x.key}" onclick="addLib('lib_${x.key}')" onmouseenter="this.querySelector('video')?.play().catch(()=>{})" onmouseleave="this.querySelector('video')?.pause()">
       <div class="th"><video muted loop playsinline preload="metadata" src="${x.url}#t=0.5"></video></div><b>${esc(x.name)}</b><small>${esc(x.folder)}</small></button>`).join('')
     || '<div class="muted">No VFX match. Add your own folder: <code>reelfx library add ~/my-vfx</code></div>') : '<div class="muted">Loading…</div>';
@@ -613,7 +626,8 @@ function selectTpl(id) {
   $('optImages').style.display = S.tpl.opts.includes('images') ? '' : 'none'; renderPics();
   $('optPalette').style.display = S.tpl.opts.includes('palette') ? '' : 'none';
   if (S.tpl.palettes) $('palette').innerHTML = '<option value="">Auto</option>' + S.tpl.palettes.map(p => `<option>${p}</option>`).join('');
-  setFormat(S.fmtPick || S.tpl.fmt); if (!S.autoTpl && $('bestTpl').value !== id) $('bestTpl').value = id; refresh();
+  if (S.rowsOf !== id) S.rows = null;
+  drawTl(); setFormat(S.fmtPick || S.tpl.fmt); if (!S.autoTpl && $('bestTpl').value !== id) $('bestTpl').value = id; refresh();
 }
 function setFormat(v) { S.format = v; document.querySelectorAll('#fmtSeg button').forEach(b => b.classList.toggle('on', b.dataset.v === v)); fitFrame(); }
 function pickFormat(v) {                                 // your choice: it stays when you change the template
@@ -734,14 +748,14 @@ async function liveTick() {
       if (j.status === 'running') { liveLabel(`${j.stage || 'Building'} ${j.progress || 0}%`, true); if (newTpl) busy(true, j.stage, j.progress); continue; }
       busy(false);
       if (j.status === 'done') {
-        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
+        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
         if (newTpl && S.focusT == null) S.focusT = 0.6;          // a new template: play it from the start
         if (first || S.liveShow || S.focusT != null) {
           showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0);
           const ft = S.focusT; S.focusT = null;
           if (ft != null) (async () => {             // once the player has the new page: play from just before your effect
             const p = $('hfp'); for (let n = 0; n < 40 && !p.ready; n++) await new Promise(r => setTimeout(r, 200));
-            await new Promise(r => setTimeout(r, 250)); try { p.seek(Math.max(0, ft - 0.6)); p.play(); } catch (e) {}
+            await new Promise(r => setTimeout(r, 250)); try { p.seek(Math.max(0, toEdit(ft) - 0.6)); p.play(); } catch (e) {}
           })();
         }
       } else if (S.liveDrop === job) { S.liveDrop = null; liveLabel('Preview', false);
@@ -780,33 +794,83 @@ function addShader(id) { if (S.project) addSeg(shadeSpec(id), S.sel || atHead(2.
 document.querySelectorAll('#shadeOn button').forEach(b => b.onclick = () => { S.shade.on = b.dataset.v; document.querySelectorAll('#shadeOn button').forEach(x => x.classList.toggle('on', x === b)); renderShaders(); });
 const dur = () => S.project ? S.project.duration : 0;
 const range = () => S.sel ? S.sel : [0, dur()];
-function useCustom() { if (!S.tpl || S.tpl.id !== 'custom') selectTpl('custom'); }
+// These go on top of any template (reelfx/over.py). The others repaint you or the captions, so only Captions & Effects can do them.
+const TOP = new Set(['zoom','shake','bw','title','sfx','overlay']);
+const fits = (type) => !!S.tpl && (S.tpl.id === 'custom' || TOP.has(type));
+function withFx(type, label, go) {                       // never drop somebody's template without asking
+  if (!S.tpl) selectTpl('custom');
+  if (fits(type)) { go(); return; }
+  const nm = S.tpl.name;
+  $('swT').textContent = `${label} does not work with ${nm}`;
+  $('swP').textContent = `It changes you or the captions, and ${nm} has its own. Switch to Captions & Effects to use it? Your edit then loses the ${nm} look. You can pick ${nm} again any time.`;
+  $('swNo').textContent = 'Keep ' + nm; $('swap').style.display = 'flex'; $('swNo').focus();
+  $('swNo').onclick = () => { $('swap').style.display = 'none'; };
+  $('swYes').onclick = () => { $('swap').style.display = 'none'; selectTpl('custom'); go(); };
+}
 function addText(style) {
-  if (!S.project) return; useCustom();
+  if (!S.project) return;
   const nm = TEXT.find(t => t[0] === style)[1];
+  withFx('text', nm + ' captions', () => {
   if (!S.sel) { S.baseCap = style; $('baseCap').textContent = 'Captions: ' + nm; }
   else addSeg({type:'text', style, label:nm});
-  drawTl();
+  drawTl(); });
 }
 function addTitle() { const v = $('titleIn').value.trim(); if (!v || !S.project) return; addSeg({type:'title', text:v, label:'“' + v + '”'}, S.sel || [0, Math.min(2.5, dur())]); $('titleIn').value = ''; }
-function addSeg(seg, r) { if (!S.project) return; useCustom(); const [a, b] = r || range();
-  S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; S.focusT = +a; renderSegs(); drawTl(); }
+function addSeg(seg, r) { if (!S.project) return; const [a, b] = r || range();
+  withFx(seg.type, seg.label, () => { S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; S.focusT = +a; renderSegs(); drawTl(); }); }
 function delSeg(i) { S.segs.splice(i, 1); S.act = null; renderSegs(); drawTl(); }
 function renderSegs() {
-  $('seglist').innerHTML = S.segs.map((g, i) => `<div class="it"><i style="background:${COL[g.type]}"></i><span><b>${g.label}</b> · ${g.t0.toFixed(1)}–${g.t1.toFixed(1)}s</span><button onclick="delSeg(${i})">✕</button></div>`).join('')
+  $('seglist').innerHTML = S.segs.map((g, i) => `<div class="it"><i style="background:${COL[g.type]}"></i><span><b>${esc(g.label)}</b> · ${g.t0.toFixed(1)}–${g.t1.toFixed(1)}s</span><button onclick="delSeg(${i})">✕</button></div>`).join('')
     || '<div class="muted">No effects yet. Open the Effects tab.</div>';
 }
 
+// The edit has its cuts taken out, so its clock differs from the video's: S.rows.map = [[from, to, where it starts in the edit], ...]
+function toEdit(t) { for (const [a, b, o] of (S.rows && S.rows.map) || []) { if (t < a) return o; if (t <= b) return o + t - a; } const m = S.rows && S.rows.map; return m && m.length ? m[m.length - 1][2] + m[m.length - 1][1] - m[m.length - 1][0] : t; }
+function toSource(t) { const m = (S.rows && S.rows.map) || []; for (let i = m.length - 1; i >= 0; i--) if (t >= m[i][2] - 1e-3) return Math.min(m[i][0] + t - m[i][2], m[i][1]); return t; }
+function headTime() {
+  if ($('hfp').style.display === 'block') return toSource($('hfp').currentTime || 0);
+  if ($('outVid').style.display !== 'none') return toSource($('outVid').currentTime || 0);
+  return ($('pvVid').style.display !== 'none' ? $('pvVid') : $('srcVid')).currentTime || 0;
+}
+function goTo(t, edit) {                                 // stay in the preview when you are in it; a template's own block only makes sense there
+  $('srcVid').currentTime = t;
+  if (S.liveReady && S.rows && S.tpl && S.liveTpl === S.tpl.id && (edit || $('hfp').style.display === 'block')) {
+    showVid('pv'); try { $('hfp').pause(); $('hfp').seek(toEdit(t)); } catch (e) {}
+  } else showVid('src');
+}
+const ROWS = [['words', 'Words', 2], ['moves', 'Moves', 2], ['sounds', 'Sounds', 1]];
+function drawRows(d) {                                   // what the template does, read from the finished edit -> how far down it goes
+  let y = 40, out = '', names = '<span style="top:8px">Video</span>';
+  const R = S.rows, pc = (t) => (t / d * 100).toFixed(3) + '%';
+  if (R) {
+    out += R.cuts.map(([a, b]) => `<div class="cut" style="left:${pc(a)};width:${pc(b - a)};height:34px" title="Cut out: ${(b - a).toFixed(1)}s"></div>`).join('');
+    for (const [k, nm, max] of ROWS) {
+      const xs = R[k] || []; if (!xs.length) continue;
+      const lanes = [];
+      out += xs.map(([a, b, t], i) => {
+        let ln = 0; while (ln < max - 1 && (lanes[ln] ?? -1) > a + 0.02) ln++;
+        const next = xs.slice(i + 1).find(x => x[0] > a + 0.01), z = max === 1 && next ? Math.min(b, next[0]) : b;
+        lanes[ln] = Math.max(lanes[ln] ?? 0, z);
+        return `<div class="rw ${k}" data-t="${Math.min(a + 0.4, (a + z) / 2).toFixed(2)}" title="${esc(t)} · ${a.toFixed(1)}s" style="left:${pc(a)};width:max(${pc(z - a)},5px);top:${y + ln * 18}px">${esc(t)}</div>`; }).join('');
+      names += `<span style="top:${y}px">${nm}</span>`; y += Math.max(lanes.length, 1) * 18 + 4;
+    }
+  } else if (S.tpl && S.tpl.id !== 'custom') { out += `<div class="rwhint" style="top:${y}px">${esc(S.tpl.name)}'s words, moves and sounds show here when the preview is ready</div>`; y += 22; }
+  $('rows').innerHTML = out; $('tlNames').innerHTML = names + `<span style="top:${y}px">Your effects</span>`;
+  return y;
+}
 function drawTl() {
   const d = dur();
   $('scale').innerHTML = `<span>0:00</span><span>${d ? fmtT(d / 2) : ''}</span><span>${d ? fmtT(d) : ''}</span>`;
   if (!d) return;
+  const film = `url("/api/film/${S.project.id}")`; if ($('film').dataset.f !== film) { $('film').dataset.f = film; $('film').style.backgroundImage = film; }
   $('ticks').innerHTML = S.timed.map(w => `<i style="left:${(w.t0 / d * 100).toFixed(2)}%"></i>`).join('')
     + (S.project.clips || []).slice(1).map((c, k) => `<b style="left:${(c.start / d * 100).toFixed(2)}%"><span>Clip ${k + 2}</span></b>`).join('');
-  const lanes = [];
+  const y = drawRows(d), lanes = [];
+  $('trk').style.top = y + 'px';
   $('trk').innerHTML = S.segs.map((g, i) => { let ln = 0; while ((lanes[ln] ?? -1) > g.t0) ln++; lanes[ln] = g.t1;
-    return `<div class="seg-b ${S.act === i ? 'on' : ''}" data-i="${i}" style="left:${g.t0 / d * 100}%;width:${Math.max((g.t1 - g.t0) / d * 100, 1)}%;top:${ln * 20}px;background:${COL[g.type]}"><i class="hl"></i>${g.label}<span class="x" title="Remove">✕</span><i class="hr"></i></div>`; }).join('');
-  $('tl').style.height = (34 + Math.max(lanes.length, 1) * 20 + 12) + 'px';
+    const off = S.tpl && !fits(g.type);
+    return `<div class="seg-b ${S.act === i ? 'on' : ''} ${off ? 'off' : ''}" ${off ? `title="Not used: ${esc(g.label)} does not work with ${esc(S.tpl.name)}"` : ''} data-i="${i}" style="left:${g.t0 / d * 100}%;width:${Math.max((g.t1 - g.t0) / d * 100, 1)}%;top:${ln * 20}px;background:${COL[g.type]}"><i class="hl"></i>${esc(g.label)}<span class="x" title="Remove">✕</span><i class="hr"></i></div>`; }).join('');
+  $('tl').style.height = (y + Math.max(lanes.length, 1) * 20 + 4) + 'px';
   const sel = $('sel');
   if (S.sel) { sel.style.display = ''; sel.style.left = S.sel[0] / d * 100 + '%'; sel.style.width = (S.sel[1] - S.sel[0]) / d * 100 + '%';
     $('selHint').textContent = `Selected ${S.sel[0].toFixed(1)}s – ${S.sel[1].toFixed(1)}s`;
@@ -822,6 +886,7 @@ function clearSel() { S.sel = null; drawTl(); }
   const MIN = 0.3;
   tl.addEventListener('mousedown', e => {
     if (!dur()) return;
+    const rw = e.target.closest('.rw'); if (rw) { goTo(+rw.dataset.t, true); return; }
     const b = e.target.closest('.seg-b');
     if (b) {
       const i = +b.dataset.i;
@@ -843,9 +908,9 @@ function clearSel() { S.sel = null; drawTl(); }
     if (down === null) return; const t = at(e); S.sel = [Math.min(down, t), Math.max(down, t)]; drawTl();
   });
   window.addEventListener('mouseup', e => {
-    if (ed) { if (!ed.moved) { $('srcVid').currentTime = S.segs[ed.i].t0 + 0.05; showVid('src'); } else S.focusT = S.segs[ed.i].t0; ed = null; drawTl(); return; }
+    if (ed) { if (!ed.moved) goTo(S.segs[ed.i].t0 + 0.05); else S.focusT = S.segs[ed.i].t0; ed = null; drawTl(); return; }
     if (down === null) return; const t = at(e);
-    if (Math.abs(t - down) < 0.15) { S.sel = null; $('srcVid').currentTime = t; showVid('src'); } down = null; drawTl(); });
+    if (Math.abs(t - down) < 0.15) { S.sel = null; goTo(t); } down = null; drawTl(); });
   // drag an effect card onto the timeline: it lands where you release (or fills the selected part if released inside it)
   const mark = $('dropMark'); let fx = null, ghost = null, swallow = false;
   const overTl = (e) => { const r = tl.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 14 && e.clientY <= r.bottom + 14; };
@@ -882,7 +947,7 @@ function clearSel() { S.sel = null; drawTl(); }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); delSeg(S.act); }
     if (e.key === 'Escape') { S.act = null; drawTl(); }
   });
-  setInterval(() => { $('playBtn').textContent = $('srcVid').paused ? 'Play' : 'Pause'; $('bigplay').style.opacity = $('srcVid').paused ? 1 : 0; const v = $('frame').style.display !== 'none' ? $('srcVid') : ($('pvVid').style.display !== 'none' ? $('pvVid') : $('outVid')); if (dur()) $('ph').style.left = (v.currentTime / dur() * 100) + '%'; }, 80);
+  setInterval(() => { $('playBtn').textContent = $('srcVid').paused ? 'Play' : 'Pause'; $('bigplay').style.opacity = $('srcVid').paused ? 1 : 0; if (dur()) $('ph').style.left = Math.min(headTime() / dur() * 100, 100) + '%'; }, 80);
 })();
 
 const norm = (w) => w.replace(/[^\w'$%-]/g, '').toUpperCase();
@@ -1016,7 +1081,7 @@ async function upload(file) {
 }
 function loadProject(j, name) {
   {
-    Object.assign(S, { project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
+    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
     $('empty').style.display = 'none'; $('player').style.display = ''; $('vtabs').style.display = ''; $('vtPv').style.display = 'none'; $('vtOut').style.display = 'none'; showVid('src');
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
@@ -1180,7 +1245,8 @@ function applyPlan(s) {
   $('hook').value = s.hook || ''; $('card').value = s.card || '';
   $('capSw').classList.toggle('on', s.captions !== false); $('smartSw').classList.toggle('on', !!s.smart); $('cutSw').classList.toggle('on', !!s.cut);
   S.baseCap = s.captions_style || 'bold'; $('baseCap').textContent = 'Captions: ' + ((TEXT.find(t => t[0] === S.baseCap) || [0, S.baseCap])[1]);
-  S.segs = (s.effects || []).map(g => ({...g, label:fxLabel(g)})); S.act = null; renderSegs(); drawTl();
+  const own = S.segs.filter(g => g.lib);                 // sounds and clips from your library: the AI does not know them, so it cannot drop them
+  S.segs = (s.effects || []).map(g => ({...g, label:fxLabel(g)})).concat(own); S.act = null; renderSegs(); drawTl();
 }
 async function sendPrompt(text) {
   const q = (text || $('prompt').value).trim(); if (!q) return;
@@ -1247,6 +1313,7 @@ async function exportVideo() {
   try {
     const { job } = await api('/api/render', body);
     watch(job, (res) => {
+      if (res.rows && S.tpl && S.tpl.id === body.template) { S.rows = res.rows; S.rowsOf = body.template; drawTl(); }
       $('outVid').src = res.video + '?t=' + Date.now(); $('dl').href = res.video; $('vtabs').style.display = ''; $('vtOut').style.display = ''; showVid('out');
       $('snapBox').style.display = (res.snapshots || []).length ? '' : 'none';
       $('snaps').innerHTML = (res.snapshots || []).map(s => `<img src="${s}">`).join('');

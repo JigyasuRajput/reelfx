@@ -10,7 +10,7 @@ from urllib.parse import urlparse, parse_qs, unquote
 
 PKG = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(PKG)
-from ..util import SELF, probe
+from ..util import SELF, WIN, probe, whisper_cli, whisper_program
 HOME = os.path.expanduser('~/.reelfx')
 PROJ = os.path.join(HOME, 'projects')
 PREV = os.path.join(HOME, 'previews')                  # previews you rendered yourself (reelfx previews CLIP) win
@@ -131,6 +131,24 @@ def sweep(work, since):
 WORKING = {}                                               # work folder -> its lock: one job at a time writes there
 
 
+FILM = threading.Lock()
+
+
+def film(pid):
+    """24 small pictures of the video in one row, made once. Long videos: from their key frames, or it would take minutes."""
+    inp, meta = input_file(pid)
+    out = os.path.join(project_dir(pid), 'film.jpg')
+    with FILM:
+        if not os.path.exists(out):
+            n, dur = 24, max(meta['duration'], 0.1)
+            part = out + '.part.jpg'
+            subprocess.run(['ffmpeg', '-v', 'error', '-y', *(['-skip_frame', 'nokey'] if dur > 90 else []), '-i', inp, '-an', '-vf',
+                            f'fps={n / dur:.6f},scale=80:72:force_original_aspect_ratio=increase,crop=80:72,tpad=stop_mode=clone:stop={n},tile={n}x1',
+                            '-frames:v', '1', '-q:v', '5', '-update', '1', part], check=True, timeout=240, stdin=subprocess.DEVNULL)
+            os.replace(part, out)
+    return out
+
+
 def run_job(jid, args, log, out=None, after=None, env=None, work=None, before=None):
     j = JOBS[jid]
     lock = WORKING.setdefault(work, threading.Lock()) if work else threading.Lock()
@@ -195,6 +213,8 @@ def update(j, log):
         j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
         j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
     sm = re.findall(r'speech model: (\d+)% of', txt)
+    if txt.rstrip().endswith('speech program: downloading it (9 MB, only this once)'):
+        j['stage'] = 'Getting the speech program, only this once'
     if sm and 'whisper' not in txt.rsplit('speech model: ', 1)[-1]:      # the first video on this computer
         if 'speech model: ready' in txt or int(sm[-1]) >= 100:
             j['stage'] = 'Checking the speech model'
@@ -360,6 +380,8 @@ class H(BaseHTTPRequestHandler):
                 return self.send_file(os.path.join(footage.folder(eid, cid), name))
             if p.startswith('/static/'):
                 return self.send_file(os.path.join(STATIC, os.path.basename(p)))
+            if p.startswith('/api/film/'):                      # the timeline's strip of pictures
+                return self.send_file(film(p.rsplit('/', 1)[1]))
             if p == '/api/templates':
                 return self.send_json([dict(id=t['id'], name=t['name'], desc=t['desc'], opts=t['opts'], fmt=t['fmt'], tag=t['tag'], cats=t.get('cats', []), palettes=t.get('palettes'),
                                             speed='fast' if t['id'] in FAST else 'pro',
@@ -701,17 +723,28 @@ class H(BaseHTTPRequestHandler):
                     args += ['--cards', json.dumps(cards, ensure_ascii=False)]
                 from .. import project
                 what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')] + [pics, cards]
-                own = dict(work=work, before=lambda: project.made_from(work, what))
+                from .. import over, rows
+                off = float(o.get('start') or 0)               # your effects on top of a template (Captions & Effects has its own way)
+                mine = [] if t['id'] == 'custom' else [dict(sg, t0=max(float(sg['t0']) - off, 0), t1=max(float(sg['t1']) - off, 0))
+                                                       for sg in o.get('segments') or [] if sg.get('type') in over.TOP]
+                def before():
+                    project.made_from(work, what); over.save(work, mine)
+                def timeline():                                # what the app's timeline shows: nothing is worth failing the edit for
+                    try:
+                        return rows.read(work, off, meta['duration'])
+                    except Exception as x:
+                        print('rows:', type(x).__name__, x, flush=True); return None
+                own = dict(work=work, before=before)
                 if o.get('words') or o.get('card') or o.get('hook') or cards or os.path.exists(inp + '.fixes.json'):
                     args.append('--replan')                    # (word fixes: the captions are re-planned from the fixed transcript)
                 rel = os.path.relpath(out, project_dir(pid))
                 if live:
                     wrel = os.path.relpath(work, project_dir(pid)).replace(os.sep, '/')
                     return self.send_json({'job': new_job('live', pid, args, env={'REELFX_LIVE': '1'}, **own,
-                                                          after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?live=1&v={int(time.time() * 1000)}', live=True))})
+                                                          after=lambda: dict(page=f'/files/{pid}/{wrel}/index.html?live=1&v={int(time.time() * 1000)}', live=True, rows=timeline()))})
                 def after(work=work):
                     snaps = sorted(f for f in os.listdir(os.path.join(work, 'snapshots')) if f.endswith('.png')) if os.path.isdir(os.path.join(work, 'snapshots')) else []
-                    return dict(video=f'/files/{pid}/{rel}', preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])
+                    return dict(video=f'/files/{pid}/{rel}', rows=timeline(), preview=bool(o.get('preview')), snapshots=[f'/files/{pid}/{os.path.relpath(work, project_dir(pid))}/snapshots/{s}' for s in snaps])
                 return self.send_json({'job': new_job('preview' if o.get('preview') else 'render', pid, args, out=out, after=after, **own,
                                                       env={'REELFX_RENDER_FPS': '15'} if o.get('preview') else None)})
             if p in ('/api/ai', '/api/claude'):                     # the AI editor: your prompt -> template, words, settings, effects
@@ -770,10 +803,11 @@ def restart():
 
 def early_model():
     from .. import model
-    try:
-        model.get()
-    except SystemExit as e:                                # the first job that needs it tries again and says so on the page
-        print(e, flush=True)
+    for get in ([whisper_program] if WIN else []) + [model.get]:
+        try:
+            get()
+        except SystemExit as e:                            # the first job that needs it tries again and says so on the page
+            print(e, flush=True)
 
 
 def taken(port):
@@ -810,7 +844,7 @@ def main(port=8765, open_browser=True):
     if open_browser:
         threading.Timer(0.6, lambda: webbrowser.open(url)).start()
     from .. import model
-    if not model.find():                                   # the installer's download was cut short: get it while they look around
+    if not model.find() or WIN and not whisper_cli():      # the installer's download was cut short: get it while they look around
         threading.Thread(target=early_model, daemon=True).start()
     try:
         srv.serve_forever()
