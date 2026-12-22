@@ -8,6 +8,7 @@ One line of the talk = one move:
     sweep    a longer line writes itself along a curve over your chest, with a ribbon that loops round you (behind and in front)
     stack    big and tiny words in a tight block beside you, or on your chest when there is no room beside you
     rest     small quiet words, the camera close: room to breathe before the next hit
+Sit back from the camera and it becomes the flying camera instead (looks/flight): words pinned in the room, the camera travelling to them.
 The camera changes size on every line. Needs the cutout. No AI: the moves come from the words, the pauses and the room round you.
 
 Plan (editable): <work>/build/plan_halo.json - "accent", "lines": [{t0, t1, move, hero: index of its key word or null, words: [{t, w}],
@@ -19,7 +20,7 @@ from .common import STOP as ENGLISH, clean, score
 
 ACCENTS = {'ember': ('#ff5a1f', '#ff8f3d'), 'volt': ('#b7f000', '#f0ff5c'), 'ice': ('#2ea8ff', '#8fe9ff'), 'rose': ('#ff2f6d', '#ff9fb4')}
 SOUNDS = {'whoosh': ['swoosh', 'whoosh'], 'hit': ['cinematic impact', 'impact', 'boom']}
-STOP = ENGLISH | set('hai hain ho hota hona tha thi the ka ki ke ko se mein me par pe aur ya na nahi toh to bhi hi kya koi kuch bas ek ye yeh wo woh is us tum tumhare tumhara aap apna mera meri karo karna karni wala wale be'.split())
+STOP = ENGLISH | set('hai hain ho hota hona tha thi the ka ki ke ko se mein me par pe aur ya na nahi toh to bhi hi kya koi kuch bas ek ye yeh wo woh is us tum tumhare tumhara aap apna mera meri karo karna karni wala wale be whenever something anything everything someone anyone maybe quite pretty around'.split())
 TIGHT = 0.56                                               # Montserrat 800, lowercase, tight: about this many em a letter
 
 
@@ -80,6 +81,11 @@ def neck_of(a):
     return best[1]
 
 
+def plan_flight(ws, dur, want=None, cuts=()):
+    from . import flight
+    return flight.plan(ws, dur, want, STOP, cuts)
+
+
 show = lambda w: re.sub(r'[.,;:]+$', '', w.strip())
 
 
@@ -112,13 +118,12 @@ def build(r, replan=False, words=None, accent=None):
     import numpy as np
     W, H, dur, work, A, b = r['W'], r['H'], r['dur'], r['work'], r['assets'], r['build']
     with open(f'{b}/timeline.json') as f:
-        ws = json.load(f)['words']
+        tl = json.load(f); ws = tl['words']
     pf = f'{b}/plan_halo.json'
-    if replan or words or not os.path.exists(pf):
-        with open(pf, 'w') as f:
-            json.dump(plan(ws, dur, words), f, indent=1, ensure_ascii=False)
-    with open(pf) as f:
-        P = json.load(f)
+    P = {}
+    if not replan and not words and os.path.exists(pf):
+        with open(pf) as f:
+            P = json.load(f)
     C1, C2 = ACCENTS.get(accent or P.get('accent'), ACCENTS['ember']); k = min(W, H) / 1080; port = H >= W; e = html.escape
     from .fx3d import track
     from ..prep import alpha_at
@@ -142,6 +147,17 @@ def build(r, replan=False, words=None, accent=None):
         """-> centre x, centre y, height of the head (hair to neck), neck y"""
         _, cx, top, _, neck = min(trk, key=lambda q: abs(q[0] - t)); hh = HH or min(max(neck - top, H * 0.1), H * 0.42)
         return cx, top + hh * 0.5, hh, top + hh
+
+    # sat back, with wall above the head: the camera has somewhere to go, so it flies. Close up it cannot, and the words do the moving
+    tops = sorted(q[2] for q in trk); hair = tops[len(tops) // 2] if tops else 0
+    if not P:
+        P = plan_flight(ws, dur, words, [m[2] for m in tl.get('segments') or []]) if ws and HH and HH <= H * 0.24 and hair >= H * 0.22 else plan(ws, dur, words)
+        with open(pf, 'w') as f:
+            json.dump(P, f, indent=1, ensure_ascii=False)
+    if P.get('shots'):
+        from . import flight
+        return flight.build(r, P, lambda t: (head(t)[0], head(t)[1] - head(t)[2] * 0.5, head(t)[3]), accent)
+    log('halo: you fill the frame, so the words move instead of the camera (sit 2-3 m back, with wall above you, for the flying camera)')
 
     def clear(cy, hh, need, low=None):
         """Top of a block `need` high that keeps off the face: on the chest when it fits there, else above the head, else above the eyebrows."""

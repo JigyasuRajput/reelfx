@@ -56,6 +56,7 @@ Then build with `--smart` to apply it. The full playbook (when to cut, which sou
 | `reelfx signature IN.mp4 --words A,B,C` | red title cards style (picture band, Anton captions, red words) |
 | `reelfx creator IN.mp4 --words A,B [--hook TEXT]` | outlined captions, white-box hero words, yellow keywords, emoji, hook title |
 | `reelfx clean IN.mp4 --theme yellow` | giant word behind the head, bold karaoke captions, punch-ins |
+| `reelfx halo IN.mp4 [--words A,B] [--accent volt]` | no subtitles: words pinned in the room, a camera that flies to them (needs a speaker who sits back; close up it uses moving words) |
 | `reelfx prep IN.mp4` | transcript, cuts and cutout only; prints the work folder |
 | `reelfx merge A.mp4 B.mp4 [C.mp4…] -o joined.mp4 [--crossfade 0.4]` | join several clips into one video first, then edit the joined file |
 | `reelfx shorts URL [--template float] [--count 5] [--list]` | a link or long video -> its best clips, each rendered as a short with a template that suits it; every command also takes a link (yt-dlp) where it takes a file. Only clip videos the user owns or may clip |
