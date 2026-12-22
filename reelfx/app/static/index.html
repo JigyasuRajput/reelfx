@@ -508,6 +508,7 @@
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Close</button><button class="btn primary" id="useBtn" onclick="saveConnect()">Save &amp; use</button></div>
 </div></div>
 
+<div class="modal" id="off" role="alertdialog" aria-labelledby="offT"><div class="box"><h3 id="offT">reelfx is closed</h3><p>Open <b id="offW"></b>, type this and press Enter:</p><p><code style="font-size:15px;user-select:all">reelfx app</code></p><p>This page carries on by itself. Your videos are safe. Keep that window open while you edit.</p></div></div>
 <div class="modal" id="update" role="dialog" aria-modal="true" aria-labelledby="upT"><div class="box"><h3 id="upT">A new reelfx is ready</h3><div id="upBody"></div></div></div>
 
 <script>
@@ -530,8 +531,23 @@ const MOTION = [['zoom','Punch zoom','push in'],['shake','Shake','impact'],['bw'
 const COL = new Proxy({}, { get: () => '#e5e5e5' });   // monochrome UI: every effect tag is the same light grey
 const ICON = { hype:'✸', keynote:'◐', doodle:'✎', glass:'◈', papercut:'✂', custom:'✦', studio:'◆', grid:'▦', float:'◇', spiral:'꩜', phonk:'☠', gallery:'▥', room:'◳', scenes:'▣', story:'▤', creator:'⚡', signature:'■', punchy:'●' };
 
+// The browser only says "Failed to fetch" when reelfx itself is closed: say that, and carry on by itself when it is back
+async function reach(path, opts) {
+  try { return await fetch(path, opts); }
+  catch (e) { if (e instanceof TypeError) { offline(); throw new Error('reelfx is closed. Open it again: type reelfx app in ' + TERM + '.'); } throw e; }
+}
+const TERM = /Win/.test(navigator.platform) ? 'PowerShell' : 'Terminal';
+let offT = null;
+function offline() {
+  if (offT || $('update').style.display === 'flex') return;                 // (an update closes it for a moment by itself)
+  const look = async () => {
+    try { await fetch('/api/update'); $('off').style.display = 'none'; offT = null; return; } catch (e) {}
+    $('off').style.display = 'flex'; offT = setTimeout(look, 2000);
+  };
+  offT = setTimeout(look, 1200);                                            // one lost request is not a closed app
+}
 async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+  const r = await reach(path, body === undefined ? {} : { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
   const j = await r.json().catch(() => ({ error:'bad response' }));
   if (!r.ok) throw new Error(j.error || r.statusText);
   return j;
@@ -981,7 +997,7 @@ function showVid(w) {
   $('dl').style.display = w === 'out' ? '' : 'none';
 }
 async function uploadFile(file) {
-  const r = await fetch('/api/upload?name=' + encodeURIComponent(file.name), { method:'POST', body:file });
+  const r = await reach('/api/upload?name=' + encodeURIComponent(file.name), { method:'POST', body:file });
   const j = await r.json().catch(() => ({ error:'bad response' })); if (!r.ok) throw new Error(j.error); return j;
 }
 async function upload(file) {
@@ -1325,7 +1341,7 @@ async function followUpdate(boot) {
 document.querySelectorAll('#views button').forEach(b => b.onclick = () => { document.body.dataset.view = b.dataset.v;
   document.querySelectorAll('#views button').forEach(x => x.classList.toggle('on', x === b)); if (b.dataset.v === 'stage') setTimeout(drawTl, 30); });
 window.addEventListener('resize', () => drawTl());
-setMode(S.mode); loadTemplates(); loadSettings(); loadMusic(); renderFx(); renderSegs(); drawTl(); checkUpdate();
+$('offW').textContent = TERM; setMode(S.mode); loadTemplates(); loadSettings(); loadMusic(); renderFx(); renderSegs(); drawTl(); checkUpdate();
 </script>
 </body>
 </html>

@@ -1,0 +1,109 @@
+# What a stranger gets: a computer with nothing on it, the public command, and a first video. The other tests start from machines that
+# already have Git, Python, Node and Microsoft's runtime, so they cannot see what goes wrong here. Also weekly: downloads move and break.
+name: fresh
+on:
+  workflow_dispatch:
+  schedule: [{ cron: '17 5 * * 1' }]
+  push:
+    branches: [fresh-install]
+  pull_request:
+    paths: [install.sh, install.ps1, .github/workflows/fresh.yml]
+
+concurrency: { group: 'fresh-${{ github.ref }}', cancel-in-progress: true }
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [public, this]          # the command people paste today, and this branch's version of it
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Test clip, while there is still an ffmpeg
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.SetOutputToWaveFile("$PWD\speech.wav")
+          $s.Speak('Making videos is hard. Editing takes hours, every single week. This tool edits your talking videos for free.')
+          $s.Dispose()
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { choco install ffmpeg -y --no-progress | Out-Null }
+          ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i speech.wav -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4
+          choco uninstall ffmpeg -y | Out-Null
+          if ('${{ matrix.copy }}' -eq 'this') {
+            git clone -q . "$HOME\reelfx"; git -C "$HOME\reelfx" checkout -q -B main
+            git clone -q --bare "$HOME\reelfx" "$env:RUNNER_TEMP\origin.git"; git -C "$HOME\reelfx" remote set-url origin "$env:RUNNER_TEMP\origin.git"
+            git -C "$HOME\reelfx" fetch -q; git -C "$HOME\reelfx" branch -q -u origin/main
+          }
+      - name: Make it a new PC
+        shell: pwsh
+        run: |
+          $keys = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+          foreach ($a in Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match '^Node\.js|^Git( version.*)?$|Visual C\+\+ (2015|v14).*Redistributable.*x64' }) {
+            Write-Host "removing $($a.DisplayName)"
+            if ($a.UninstallString -match 'msiexec') { Start-Process msiexec -ArgumentList "/x $($a.PSChildName) /qn /norestart" -Wait }
+            elseif ($a.DisplayName -match 'Visual') { Start-Process ($a.UninstallString -replace '^"([^"]+)".*', '$1') -ArgumentList '/uninstall /quiet /norestart -burn.ignoredependencies=ALL' -Wait }
+            else { Start-Process ($a.UninstallString -replace '"', '') -ArgumentList '/VERYSILENT /NORESTART' -Wait }
+          }
+          foreach ($f in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll') { $p = "$env:SystemRoot\System32\$f"; if (Test-Path $p) { Write-Host "still there: $f"; Move-Item $p "$p.away" -Force -ErrorAction Continue } }
+          Move-Item C:\Windows\py.exe C:\Windows\py.away -ErrorAction SilentlyContinue
+          # the python.exe every new Windows has: it only opens the Store
+          $stub = "$env:LOCALAPPDATA\Microsoft\WindowsApps"; New-Item -ItemType Directory -Force $stub | Out-Null
+          Remove-Item "$stub\python.exe" -Force -ErrorAction SilentlyContinue
+          Set-Content "$env:RUNNER_TEMP\stub.cs" 'class P { static int Main() { System.Console.Error.WriteLine("Python was not found; run without arguments to install from the Microsoft Store"); return 9009; } }'
+          & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$stub\python.exe" "$env:RUNNER_TEMP\stub.cs"
+          if (-not (Test-Path "$stub\python.exe")) { throw 'no fake python: this test would prove nothing' }
+          # PATH as on a new PC, in the registry (what new windows read)
+          $keep = "$env:SystemRoot\system32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0\;$env:SystemRoot\System32\OpenSSH\"
+          [Environment]::SetEnvironmentVariable('Path', $keep, 'Machine')
+          $wg = Split-Path (Get-Command winget).Source
+          [Environment]::SetEnvironmentVariable('Path', "$stub;$wg", 'User')
+          "CLEAN=$keep;$stub;$wg" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: What is on it
+        shell: cmd
+        run: |
+          set "PATH=%CLEAN%"
+          for %%t in (git node py ffmpeg python winget) do (where %%t 2>nul || echo no %%t)
+          exit /b 0
+      - name: The public command
+        shell: cmd
+        run: |
+          set "PATH=%CLEAN%"
+          set GITHUB_TOKEN=
+          if "${{ matrix.copy }}"=="public" (powershell -NoProfile -ExecutionPolicy Restricted -Command "irm https://raw.githubusercontent.com/igennova/reelfx/main/install.ps1 | iex") else (powershell -NoProfile -ExecutionPolicy Restricted -Command "Get-Content -Raw install.ps1 | iex")
+      - name: A new window, a first video
+        shell: pwsh
+        run: |
+          $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+          reelfx doctor; if ($LASTEXITCODE) { throw 'doctor found problems' }
+          reelfx float clip.mp4 --draft -o float.mp4; if ($LASTEXITCODE) { throw 'the first video failed' }
+          (Get-Item float.mp4).Length
+
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [public, this]
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Test clip, then make it a new Mac
+        run: |
+          brew list ffmpeg >/dev/null 2>&1 || brew install -q ffmpeg
+          say -o speech.aiff "Making videos is hard. Editing takes hours, every single week. This tool edits your talking videos for free."
+          ffmpeg -v error -y -f lavfi -i "testsrc2=size=1280x720:rate=30" -i speech.aiff -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac clip.mp4
+          if [ "${{ matrix.copy }}" = this ]; then git clone -q . ~/reelfx; git -C ~/reelfx checkout -q -B main; git clone -q --bare ~/reelfx ~/origin.git; git -C ~/reelfx remote set-url origin ~/origin.git; git -C ~/reelfx fetch -q; git -C ~/reelfx branch -q -u origin/main; fi
+          sudo mv /opt/homebrew /opt/homebrew.away
+          rm -f ~/.zprofile ~/.zshrc ~/.bash_profile
+      - name: The public command
+        run: |
+          if [ "${{ matrix.copy }}" = public ]; then C='curl -fsSL https://raw.githubusercontent.com/igennova/reelfx/main/install.sh | sh'; else C='cat install.sh | sh'; fi
+          env -i HOME="$HOME" USER="$USER" SHELL=/bin/zsh TERM=xterm PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/zsh -c "$C"
+      - name: A new window, a first video
+        run: |
+          env -i HOME="$HOME" USER="$USER" SHELL=/bin/zsh TERM=xterm PATH=/usr/bin:/bin:/usr/sbin:/sbin /bin/zsh -lic 'reelfx doctor && reelfx float clip.mp4 --draft -o float.mp4 && ls -la float.mp4'

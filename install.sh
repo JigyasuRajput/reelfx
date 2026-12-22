@@ -40,10 +40,11 @@ get_brew() {
     echo "It asks for your Mac password once. Nothing shows while you type it: that is normal. Type it and press Return."
     sudo -v </dev/tty || { echo; echo "reelfx: Homebrew could not be installed without the password of an admin of this Mac. Ask the person who set it up, then run this again."; return 1; }
   fi
+  # (</dev/null below: under curl | sh the rest of this script is on stdin, and a program that reads it would eat it)
   ( while sudo -n -v 2>/dev/null; do sleep 45; kill -0 $$ 2>/dev/null || exit; done ) & keep=$!      # long downloads: do not ask again half-way
   B="$(mktemp -d)"
   if curl -fsSL --retry 3 --connect-timeout 20 https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$B/brew.sh"; then
-    { NONINTERACTIVE=1 arch -arm64 /bin/bash "$B/brew.sh" 2>&1 || true; } | tee "$B/log"
+    { NONINTERACTIVE=1 arch -arm64 /bin/bash "$B/brew.sh" </dev/null 2>&1 || true; } | tee "$B/log"
   else echo "$NET"; fi
   { kill "$keep" && wait "$keep"; } 2>/dev/null || true
   if [ ! -x "$APPLE/bin/brew" ]; then
@@ -69,7 +70,7 @@ fi
 
 # brew install, tried twice: a dropped connection mid-download is the usual failure, and a second try reuses what was fetched.
 # The internet is blamed only when it was the internet.
-brew_try() { { brew install "$@" 2>&1 && : > "$BL.ok"; } | tee "$BL"; [ -f "$BL.ok" ]; }
+brew_try() { { brew install "$@" </dev/null 2>&1 && : > "$BL.ok"; } | tee "$BL"; [ -f "$BL.ok" ]; }
 brew_get() {
   BL="$(mktemp)"; rm -f "$BL.ok"
   brew_try "$@" && { rm -f "$BL" "$BL.ok"; return 0; }
