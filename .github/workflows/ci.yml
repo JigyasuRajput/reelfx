@@ -169,7 +169,7 @@ jobs:
         run: |
           mkdir -p ~/.cache/reelfx
           curl -sL -r 0-799999999 -o ~/.cache/reelfx/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
-          env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
+          env SHELL=/bin/zsh PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
       - name: A new terminal finds everything
         run: |
-          env -i HOME="$HOME" USER="$USER" TERM=xterm /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; cd /; reelfx doctor'
+          env -i HOME="$HOME" USER="$USER" SHELL=/bin/zsh TERM=xterm /bin/zsh -lic 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; cd /; reelfx doctor'
