@@ -301,6 +301,9 @@
   }
   .modeSeg { width:170px; } .modeSeg button { font-size:12.5px; }
   body[data-mode="ai"] #paneTpl, body[data-mode="manual"] #paneAI, body[data-mode="manual"] #aiChip { display:none !important; }
+  /* AI mode: the chat sets the template, format, captions and effects, so their panel is Manual mode's only. What the AI chose still exports */
+  body[data-mode="ai"] .pane.r, body[data-mode="ai"] .settingsBtn, body[data-mode="ai"] #views button[data-v="settings"] { display:none !important; }
+  @media (min-width:1181px) { body[data-mode="ai"] .app { grid-template-columns:minmax(380px,30vw) minmax(0,1fr); } }
   #paneAI { display:flex; flex-direction:column; min-height:0; flex:1; }
   .conn { margin:10px 14px 0; display:flex; align-items:center; gap:9px; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--raised); font-size:12.5px; color:var(--muted); }
   .conn b { color:var(--text); font-weight:600; } .conn .sp { flex:1; }
@@ -362,7 +365,7 @@
 <div class="app">
   <aside class="pane l">
     <div id="paneAI">
-      <div class="lttl"><b>AI editor</b><small>Say what you want. It fills in the editor; change anything, then export.</small></div>
+      <div class="lttl"><b>AI editor</b><small>Say what you want, then export. To change things by hand, switch to Manual.</small></div>
       <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">No AI connected</span><span class="sp"></span><button class="btn sm" onclick="openConnect()" id="connBtn">Connect</button></div>
       <div class="chat" id="chat"><div class="hello" id="hello">Drop a video, then tell me how to edit it. For example:<br><b>“make it hype, put AI and MONEY behind my head”</b><br><b>“clean captions only, cut the silences”</b><br><b>“cinematic 16:9, confetti at the end”</b><br><br>Follow-ups work too: <b>“remove the confetti”</b>, <b>“use Float instead”</b>.</div></div>
       <div class="ideas" id="ideas"><button>Make it hype</button><button>Clean captions only</button><button>Words behind my head</button><button>Glass frame, 3D words</button><button>Best 30 seconds</button></div>
