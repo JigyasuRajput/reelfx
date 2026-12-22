@@ -1,4 +1,4 @@
-"""CI: the new editor's export, end to end. Make an edit from clip.mp4 (as the page does), put pieces and B-roll on its timeline,
+"""CI: the export behind "Cut into a story", end to end. Make an edit from clip.mp4 (as the app does), put pieces and B-roll on its timeline,
 export it with and without captions, and check the files: length, size, sound, and that the captions were really drawn."""
 import json, os, subprocess, sys, time
 sys.path.insert(0, os.getcwd())

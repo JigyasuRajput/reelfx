@@ -54,7 +54,7 @@ JOBS = {}
 STAGES = [('fetch: setting up the downloader', 'Setting up the downloader (first time only)', 2), ('fetch: looking', 'Looking up the link', 3), ('fetch: already', 'Already downloaded', 90), ('fetch: done', 'Downloaded', 96), ('merge: joining', 'Joining your clips', 20), ('merge: ', 'Joining your clips', 20), ('whisper', 'Listening to your voice', 15), ('smart cut', 'Cutting silences and fillers', 22), ('cutout_raw.webm', 'Cutting you out of the background', 35), ('probe.webm', 'Finding you in the frame', 25),
           ('speaker keyframes', 'Finding you in the frame', 30), ('generate', 'Generating the set', 40), ('scenes:', 'Building the edit', 55), ('studio:', 'Building the edit', 55), ('grid:', 'Building the edit', 55), ('float:', 'Building the edit', 55), ('spiral:', 'Building the edit', 55), ('phonk:', 'Building the edit', 55), ('gallery:', 'Building the edit', 55), ('room:', 'Building the edit', 55),
           ('story:', 'Building the edit', 55), ('creator:', 'Building the edit', 55), ('signature:', 'Building the edit', 55), ('cues:', 'Adding sound effects', 60),
-          ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100)]
+          ('grade ', 'Colour grading', 62), ('snapshot', 'Making previews', 70), (' render ', 'Rendering the video', 80), ('rendered', 'Done', 100), ('export: ', 'Cutting your story', 50)]
 
 
 def project_dir(pid):
@@ -322,8 +322,8 @@ class H(BaseHTTPRequestHandler):
         try:
             if p in ('/', '/index.html'):
                 return self.send_file(os.path.join(STATIC, 'index.html'))
-            if p == '/editor':                                  # the new editor (being built: clips first)
-                return self.send_file(os.path.join(STATIC, 'editor.html'))
+            if p == '/editor':                                  # one app now: the clip-cutting brain lives in the AI chat of /
+                self.send_response(302); self.send_header('Location', '/'); self.end_headers(); return
             if p == '/api/edits':
                 from .. import footage
                 return self.send_json(footage.edits())
@@ -561,6 +561,37 @@ class H(BaseHTTPRequestHandler):
                 from .. import music
                 music.use(str(self.body().get('name') or 'beat'))
                 return self.send_json(dict(tracks=music.tracks(), default=music.default()))
+            if p == '/api/story':                                   # several uploaded clips -> the AI (or reelfx alone) cuts them into one story
+                from .. import footage, director
+                o = self.body(); ids = [i for i in o.get('ids') or [] if isinstance(i, str) and re.fullmatch(r'[0-9a-f]{12}', i)]
+                if not ids:
+                    return self.send_json({'error': 'Add your clips first.'}, 400)
+                names = o.get('names') if isinstance(o.get('names'), list) else []
+                e = footage.new()
+                for k, i in enumerate(ids):
+                    inp, meta = input_file(i); name = os.path.basename(str(names[k] if k < len(names) and names[k] else meta['file']))[-120:]
+                    if os.path.splitext(name)[1].lower() != os.path.splitext(inp)[1].lower():
+                        name += os.path.splitext(inp)[1]
+                    with open(inp, 'rb') as f:
+                        footage.add(e['id'], name, f.read, os.path.getsize(inp))
+                if o.get('rough'):
+                    return self.send_json(dict(id=e['id']))         # the page asks for the cut when the clips are ready
+                return self.send_json(dict(director.ask(e['id'], o.get('prompt') or 'Cut these clips into one video. Open with the strongest line.', None), id=e['id']))
+            if p == '/api/story/make':                              # the plan you chose -> one new project with that video
+                from .. import footage, director
+                o = self.body(); eid = o.get('id')
+                m = next((m for m in director.messages(eid) if m['id'] == o.get('message') and m.get('plan')), None)
+                if not m:
+                    return self.send_json({'error': 'That plan is not there any more.'}, 400)
+                footage.arrange(eid, m['plan']['timeline']); director.mark(eid, m['id'], 'made')
+                pid = uuid.uuid4().hex[:12]; d = project_dir(pid); os.makedirs(d, exist_ok=True); out = os.path.join(d, 'story.mp4')
+
+                def made():
+                    pi = probe(out)
+                    meta = dict(id=pid, file='story.mp4', w=pi['w'], h=pi['h'], duration=pi['dur'], created=time.time(), story=eid)
+                    json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
+                    return dict(meta, url=f'/files/{pid}/story.mp4')
+                return self.send_json({'job': new_job('story', pid, ['export', eid, '--no-captions', '-o', out], after=made, env={'REELFX_EDITS': footage.EDITS})})
             if p == '/api/merge':                                   # several uploaded clips -> one new project with the joined video
                 o = self.body(); ids = o.get('ids') or []
                 if len(ids) < 2:

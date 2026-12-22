@@ -89,39 +89,18 @@ Keys are saved only on your computer (`~/.reelfx/config.json`, readable only by 
 
 On a 9:16 video the apps cover parts of the picture with their own buttons and text. Every template keeps its text out of them: captions sit above the username and caption area and clear of the like / comment / share column, and big words stay below the top bar. Press **Safe zones** under the player to see them over your video (red: always covered, yellow: covered only when a viewer expands the caption). Every build checks the real position of every piece of text (HyperFrames' layout check) and lists anything in the red; the snapshots folder gets a `safe-zones.jpg` with the zones painted on, and agents get the same picture and list from `preview`.
 
-### New editor (in progress)
-
-Open http://127.0.0.1:8765/editor and drop all your clips at once: talking, screen recordings, random shots, pictures. Each one shows its real picture (move over it to look through it) and gets a name from the first words said in it; your own files are never renamed or changed. reelfx marks the line that would open a video best, words said twice and long pauses; press one to play it. Click a name to change it.
-
-**The timeline** is at the bottom. Press **+** on a clip, drag it down, or press **Add all clips**.
-- **Your video** plays one piece after the other and closes every gap by itself. Drag a piece to move it, drag its edges to trim it, press **Split** (or S) to cut it at the white line.
-- **B-roll** covers your video while the voice keeps going. Drop a clip on that row; it stays on the same moment when you change what is before it.
-- **Cut pauses and repeats** takes out the long silences and the words said twice. A round **+** on a cut brings back what was cut there.
-- **Undo** takes back every change on the timeline. Nothing you cut is lost: your clips stay whole.
-
-**The chat** is next to your clips. Connect your Claude once (or another AI in the main app), then type what you want: *"make a 30 second reel with a strong hook"*, *"cut the boring parts, keep my order"*.
-
-- You see a **plan** first: every part with its words and length, what plays over it, and what is left out. Press a part to watch it. **Make it** puts the edit on the timeline; **Undo** takes all of it back.
-- Keep talking to change it: *"shorter"*, *"start with the line about money"*, *"show the screen recording when I say ads"*. Small changes to an edit you already made go on the timeline right away, with Undo.
-- **It uses few tokens.** The AI reads the words of your clips, and looks at each clip once, as one sheet of 12 small frames. It never gets the video. Every answer shows what it used.
-- **What is sent:** those words and small frames go to the AI you connected. Your video files stay on this computer.
-- **First cut without AI** opens with your strongest line, cuts long pauses and repeats, and puts silent clips over the talking.
-- It cuts, orders and adds B-roll. Effects are not in this editor yet.
-- **Shape** is the shape of the finished video. A clip of another shape fills the frame, or press **Show it whole** to see all of it over a blurred copy.
-
-**Captions** are on the video as you edit: white, in the Studio font, each word lighting up as it is said, a few words at a time and a new line at every cut. On 9:16 they stay clear of the app's username, caption and buttons. Only what you hear gets captions (not muted pieces, not B-roll). **Fix a word** by clicking it on the video, or open the **Captions** tab to read every line and click any word there; leave it empty to take the word out. A fix belongs to the clip, so it shows everywhere that clip is used, in the export and in what the AI reads, and the heard words are kept (`words_fix.json`), so Undo always works.
-
-**On the video:** drag the picture to choose what stays in the frame, and scroll over it to zoom in (the piece is picked on the timeline; **Reset frame** puts it back). Drag the captions up or down, and scroll over them to make them bigger or smaller; on 9:16 they stop before the app's top bar and username area. A plain click still plays. Each drag or zoom is one Undo, and the export does exactly the same.
-
-After you drop clips, a **What next?** box says the two ways on: tell the AI what to make, or put the clips on the timeline yourself.
-
-**Export** (top right) makes the MP4 on this computer, from your original files, exactly as the timeline plays: pick the shape, captions on or off, **Full** (1080p) or **Quick draft** (half size, a few seconds). You can keep editing while it works, or press **Stop**. Then **Download** it or **Show in folder**; exports are kept in `~/.reelfx/edits/<id>/exports/`. A 37 s reel from 4K phone clips takes about 20 s on an M-series Mac. From a terminal: `reelfx export "Edit name" [--shape 4:5] [--no-captions] [--draft] [-o out.mp4]` (no name: the newest edit).
-
-Keys: space plays, S splits, Delete removes, arrows move one frame (Shift: a second), Alt + arrows move the picked piece, Cmd/Ctrl + Z is undo, Cmd/Ctrl + scroll zooms. It is saved as you go.
-
 ### Several clips
 
-Drop several clips at once (or pick them together) and the app lists them: put them in order, tick **Crossfade** if you want soft joins, and press **Join clips**. They become one video (one size, frame rate and sound; a clip of another shape sits whole over a blurred copy of itself, a clip with no sound gets silence), and you edit it like any other. The timeline marks where each clip starts.
+Drop several clips at once (or pick them together) and the app lists them. Then either:
+
+- **Join clips**: they play in the order you set (tick **Crossfade** for soft joins) and become one video (one size, frame rate and sound).
+- **Cut into a story**: reelfx cuts them into one video that tells one thing.
+  - **AI mode** (✦ Cut into a story): the AI reads what is said in every clip and looks at each once, as one sheet of 12 small frames. It never gets the video. In the chat you see a **plan** first: every part with its words and length, what plays over it, and what is left out. Keep talking to change it (*"shorter"*, *"start with the line about money"*). You can also just type what you want in the chat after dropping the clips (*"a 30 second reel with a strong hook"*).
+  - **It checks its own work** before you see the plan: a warm-up instead of a hook, a sentence cut off at the end, the wrong length, B-roll over the hook, the same footage twice. When it finds something, the AI watches frames of the cut and fixes it. **How I made it** lists each step.
+  - **Manual mode** (Smart cut, no AI): reelfx opens with your strongest line, takes out long pauses and lines said twice (the last take stays), and puts silent clips over the talking.
+  - **Use this plan** renders the cut on this computer, and it opens here like any other video: pick a template, captions and effects, or tell the AI the look (*"make it hype"*).
+
+From a terminal: `reelfx merge a.mp4 b.mp4 c.mp4 -o joined.mp4 [--crossfade 0.4] [--format 9:16]`. In Claude or any MCP agent: *"join these three clips and edit them with Float"* (the `merge` tool).
 
 From a terminal: `reelfx merge a.mp4 b.mp4 c.mp4 -o joined.mp4 [--crossfade 0.4] [--format 9:16]`. In Claude or any MCP agent: *"join these three clips and edit them with Float"* (the `merge` tool).
 
@@ -400,7 +379,7 @@ reelfx worldswap IN.mp4 --prompt "inside a colossal gold vault" --at 4.2
 reelfx worldswap IN.mp4 --bg my-photo.jpg              # use your own background instead of FLUX
 reelfx prep IN.mp4                                     # transcript + cut + cutout only
 reelfx shorts https://youtu.be/… --template studio     # a link or long video -> its best clips as shorts
-reelfx export "Money reel" --shape 9:16                # an edit from the new editor (/editor), with captions, as an MP4
+reelfx export "Money reel" --shape 9:16                # a story cut from several clips (the app's "Cut into a story"), as an MP4
 ```
 
 ```bash

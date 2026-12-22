@@ -59,7 +59,7 @@ Then build with `--smart` to apply it. The full playbook (when to cut, which sou
 | `reelfx prep IN.mp4` | transcript, cuts and cutout only; prints the work folder |
 | `reelfx merge A.mp4 B.mp4 [C.mp4…] -o joined.mp4 [--crossfade 0.4]` | join several clips into one video first, then edit the joined file |
 | `reelfx shorts URL [--template float] [--count 5] [--list]` | a link or long video -> its best clips, each rendered as a short with a template that suits it; every command also takes a link (yt-dlp) where it takes a file. Only clip videos the user owns or may clip |
-| `reelfx export ["EDIT NAME"] [--shape 4:5] [--no-captions] [--draft]` | export an edit made in the new editor (`reelfx app`, then /editor): its timeline, B-roll and white word-by-word captions, as an MP4 |
+| `reelfx export ["EDIT NAME"] [--shape 4:5] [--no-captions] [--draft]` | export a story cut from several clips in the app ("Cut into a story"): its pieces, B-roll and white word-by-word captions, as an MP4 |
 | `reelfx styles new NAME --from cinematic` | make a personal style in `~/.config/reelfx/styles/NAME.json`, then edit its JSON |
 
 Common flags: `--format 9:16|4:5|16:9|source`, `--start/--end` (source seconds), `--no-cut`, `--work DIR`, `--no-render`, `--draft`, `--replan`, `-o out.mp4`.

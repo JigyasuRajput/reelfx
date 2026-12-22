@@ -84,7 +84,7 @@ def whisper_model():
     if m:
         return os.path.expanduser(m)
     for d in ['~/.cache/whisper', '~/.cache/reelfx', '~/models', '/opt/homebrew/share/whisper-cpp']:
-        for name in ['ggml-large-v3.bin', 'ggml-large-v3-turbo.bin', 'ggml-medium.en.bin', 'ggml-medium.bin',
+        for name in ['ggml-large-v3-turbo.bin', 'ggml-large-v3.bin', 'ggml-medium.en.bin', 'ggml-medium.bin',
                      'ggml-small.en.bin', 'ggml-base.en.bin']:
             p = os.path.expanduser(os.path.join(d, name))
             if os.path.exists(p):

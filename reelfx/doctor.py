@@ -63,6 +63,10 @@ def main(fix=False):
     for t, hint in [('ffmpeg', hints['ffmpeg']), ('ffprobe', hints['ffmpeg']), ('node', hints['node']), ('npx', hints['node'])]:
         p = shutil.which(t)
         check(t, bool(p), (_ver([p, '-version' if t.startswith('ff') else '--version'])[:60] or p) if p else 'not found', hint)
+    if shutil.which('ffmpeg'):
+        from .export import can_draw_text, ffmpeg
+        check('captions in exports', can_draw_text(), ffmpeg() if can_draw_text() else 'this ffmpeg has no libass',
+              'brew install ffmpeg-full' if not win else 'install an ffmpeg built with libass (gyan.dev builds have it)')
     wc = whisper_cli()
     check('whisper-cli', bool(wc), wc or 'not found', hints['whisper-cli'] + ', or set REELFX_WHISPER_CLI')
     if shutil.which('node'):

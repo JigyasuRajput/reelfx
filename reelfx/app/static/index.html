@@ -301,6 +301,9 @@
   }
   .modeSeg { width:170px; } .modeSeg button { font-size:12.5px; }
   body[data-mode="ai"] #paneTpl, body[data-mode="manual"] #paneAI, body[data-mode="manual"] #aiChip { display:none !important; }
+  /* AI mode: the chat sets the template, format, captions and effects, so their panel is Manual mode's only. What the AI chose still exports */
+  body[data-mode="ai"] .pane.r, body[data-mode="ai"] .settingsBtn, body[data-mode="ai"] #views button[data-v="settings"] { display:none !important; }
+  @media (min-width:1181px) { body[data-mode="ai"] .app { grid-template-columns:minmax(380px,30vw) minmax(0,1fr); } }
   #paneAI { display:flex; flex-direction:column; min-height:0; flex:1; }
   .conn { margin:10px 14px 0; display:flex; align-items:center; gap:9px; padding:9px 11px; border:1px solid var(--line); border-radius:10px; background:var(--raised); font-size:12.5px; color:var(--muted); }
   .conn b { color:var(--text); font-weight:600; } .conn .sp { flex:1; }
@@ -312,6 +315,11 @@
   .msg.ai .sum { margin-top:7px; font-size:11.5px; color:var(--faint); }
   .msg.ai .acts { display:flex; gap:6px; margin-top:9px; }
   .msg.err { color:var(--err); }
+  .story { display:flex; flex-direction:column; gap:10px; } .msg details { margin-top:6px; color:var(--muted); font-size:12px; } .msg summary { cursor:pointer; }
+  ol.steps { list-style:none; margin:4px 0 6px; padding:0; color:var(--muted); font-size:12px; } ol.steps li:before { content:'✓ '; color:#7ee2a8; }
+  .splan { margin-top:9px; border-top:1px solid var(--line); padding-top:8px; } .splan > span { color:var(--muted); font-size:12px; }
+  .splan ol { margin:6px 0 0 18px; display:flex; flex-direction:column; gap:5px; } .splan li small { color:var(--faint); } .splan li i { color:var(--muted); font-style:normal; font-weight:600; }
+  .splan li.ov { list-style:none; margin-left:-4px; color:var(--muted); font-size:12px; } .splan .left { color:var(--muted); font-size:12px; margin-top:7px; }
   .hello { color:var(--muted); font-size:12.5px; line-height:1.55; } .hello b { color:var(--text); }
   .ideas { display:flex; flex-wrap:wrap; gap:6px; padding:0 14px 10px; }
   .ideas button { height:26px; padding:0 10px; border-radius:99px; border:1px solid var(--line); background:none; color:var(--muted); font-size:11.5px; cursor:pointer; }
@@ -357,7 +365,7 @@
 <div class="app">
   <aside class="pane l">
     <div id="paneAI">
-      <div class="lttl"><b>AI editor</b><small>Say what you want. It fills in the editor; change anything, then export.</small></div>
+      <div class="lttl"><b>AI editor</b><small>Say what you want, then export. To change things by hand, switch to Manual.</small></div>
       <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">No AI connected</span><span class="sp"></span><button class="btn sm" onclick="openConnect()" id="connBtn">Connect</button></div>
       <div class="chat" id="chat"><div class="hello" id="hello">Drop a video, then tell me how to edit it. For example:<br><b>“make it hype, put AI and MONEY behind my head”</b><br><b>“clean captions only, cut the silences”</b><br><b>“cinematic 16:9, confetti at the end”</b><br><br>Follow-ups work too: <b>“remove the confetti”</b>, <b>“use Float instead”</b>.</div></div>
       <div class="ideas" id="ideas"><button>Make it hype</button><button>Clean captions only</button><button>Words behind my head</button><button>Glass frame, 3D words</button><button>Best 30 seconds</button></div>
@@ -384,11 +392,11 @@
         </div>
         <div class="clips" id="clips">
           <h2 id="clipsH">Clips</h2>
-          <div class="sub">They play in this order. Joined into one video, then edit it like any other.</div>
+          <div class="sub">Join them in this order, or let reelfx cut them into one story: the strongest line first, repeats and long pauses out. Then edit it like any other video.</div>
           <ol id="clipList"></ol>
           <div class="row"><button class="btn ghost sm" onclick="pick.click()">+ Add clips</button>
             <label><input type="checkbox" id="xfade"> Crossfade between clips</label>
-            <span style="flex:1"></span><button class="btn sm" onclick="clearClips()">Cancel</button><button class="btn primary sm" id="joinBtn" onclick="joinClips()">Join clips</button></div>
+            <span style="flex:1"></span><button class="btn sm" onclick="clearClips()">Cancel</button><button class="btn sm" id="joinBtn" onclick="joinClips()">Join clips</button><button class="btn primary sm" id="storyBtn" onclick="cutStory()">Cut into a story</button></div>
         </div>
         <div class="link" id="linkBox">
           <div class="or">or paste a link</div>
@@ -900,7 +908,7 @@ async function takeFiles(list) {
     try { S.clips.push({ ...(await uploadFile(f)), name:f.name }); }
     catch (e) { setStage(`Could not add ${f.name}: ${e.message}`, 0); }
   }
-  setStage(S.clips.length > 1 ? 'Put the clips in order, then Join clips.' : 'Add one more clip to join.', 0); renderClips();
+  setStage(S.clips.length > 1 ? 'Put the clips in order, then Join clips, or Cut into a story.' : 'Add one more clip to join.', 0); renderClips();
 }
 function renderClips() {
   const on = S.clips.length > 0; $('clips').style.display = on ? 'block' : 'none'; $('drop').style.display = on ? 'none' : '';
@@ -910,6 +918,49 @@ function renderClips() {
     + `<span class="du">${fmtT(c.duration)}</span><button title="Move up" onclick="moveClip(${i},-1)" ${i ? '' : 'disabled'}>↑</button>`
     + `<button title="Move down" onclick="moveClip(${i},1)" ${i < S.clips.length - 1 ? '' : 'disabled'}>↓</button><button title="Remove" onclick="dropClip(${i})">✕</button></li>`).join('');
   $('joinBtn').disabled = S.clips.length < 2 || !!S.job;
+  const ai = S.mode === 'ai' && S.ai && S.ai.provider; $('storyBtn').textContent = ai ? '✦ Cut into a story' : 'Smart cut (no AI)';
+  $('storyBtn').title = ai ? 'The AI reads what is said in every clip and shows you a plan first' : 'reelfx picks the strongest opening and cuts repeats and long pauses, no AI';
+  $('storyBtn').disabled = !S.clips.length || !!S.job || !!(S.story && S.story.busy);
+}
+// ---- a story from several clips: the AI picks the lines, the order and what plays over them (reelfx/director.py), you see the plan first,
+//      "Use this plan" renders it as one video (reelfx/export.py) that opens here like any other. Without AI, reelfx makes the first cut itself.
+async function cutStory(prompt) {
+  if (!S.clips.length || S.job) return;
+  const ai = S.mode === 'ai' && S.ai && S.ai.provider, names = S.clips.map(c => c.name), ids = S.clips.map(c => c.id);
+  S.story = { busy:true, ai }; renderClips();
+  try {
+    if (ai) { const c = await api('/api/story', { ids, names, prompt:prompt || null }); S.story = { id:c.id, ai, busy:true }; storyShow(c); return storyPoll(); }
+    const { id } = await api('/api/story', { ids, names, rough:true }); S.story = { id, ai, busy:true };
+    setStage('Listening to your clips…', 20);
+    for (;;) { const e = await api('/api/edit?id=' + id); if (!e.clips.some(c => ['waiting', 'preparing', 'listening'].includes(c.state))) break; await new Promise(r => setTimeout(r, 900)); }
+    const c = await api('/api/edit/rough', { id }), m = c.messages[c.messages.length - 1]; S.story.busy = false;
+    if (S.mode === 'ai') storyShow(c); else storyUse(m.id);
+  } catch (e) { S.story = null; setStage('Could not cut the story: ' + e.message, 0); renderClips(); }
+}
+async function storyPoll() {
+  const st = S.story; if (!st || !st.id) return;
+  try { const c = await api('/api/edit/chat?id=' + st.id); if (S.story !== st) return; storyShow(c); st.busy = !!c.busy; renderClips(); if (c.busy) setTimeout(storyPoll, 800); }
+  catch (e) { setTimeout(storyPoll, 2000); }
+}
+function storyShow(c) {
+  let box = $('story'); if (!box) { $('hello').style.display = 'none'; box = document.createElement('div'); box.id = 'story'; box.className = 'story'; $('chat').appendChild(box); }
+  const steps = (l) => l && l.length ? `<ol class="steps">${l.map(t => `<li>${esc(t)}</li>`).join('')}</ol>` : '';
+  box.innerHTML = c.messages.map(m => m.who === 'you' ? `<div class="msg me">${esc(m.text)}</div>` : `<div class="msg ai${m.bad ? ' err' : ''}">${esc(m.text)}${m.steps && m.steps.length > 1 ? `<details><summary>How I made it · ${m.steps.length} steps</summary>${steps(m.steps)}</details>` : ''}${m.plan ? storyPlan(m) : ''}</div>`).join('')
+    + (c.busy ? `<div class="msg ai">${steps(c.busy.steps)}${esc(c.busy.step)}…</div>` : '');
+  box.querySelectorAll('[data-use]').forEach(b => b.onclick = () => storyUse(b.dataset.use));
+  $('chat').scrollTop = 1e9;
+}
+function storyPlan(m) {
+  const p = m.plan, over = (i) => p.over.filter(o => o.row === i).map(o => `<li class="ov">Over it · ${o.secs} s: ${esc(o.text)}</li>`).join('');
+  return `<div class="splan"><b>${esc(p.title)}</b> <span>${p.secs} s</span><ol>${p.rows.map((r, i) => `<li>${r.name ? `<i>${esc(r.name)}</i> ` : ''}${r.said ? '“' + esc(r.text) + '”' : esc(r.text)} <small>${r.secs} s</small></li>${over(i)}`).join('')}</ol>
+    ${p.left ? `<p class="left">Left out: ${esc(p.left)}</p>` : ''}${m.state === 'made' ? '<p class="left">✓ Used</p>' : `<div class="acts"><button class="btn sm primary" data-use="${esc(m.id)}">Use this plan</button></div>`}</div>`;
+}
+async function storyUse(mid) {
+  const id = S.story && S.story.id; if (!id || S.job) return; setStage('Cutting your story…', 5);
+  try { const { job } = await api('/api/story/make', { id, message:mid });
+    watch(job, (meta) => { S.clips = []; renderClips(); loadProject(meta, 'Your story'); S.story.done = true;
+      if (S.mode === 'ai') chatAdd('ai', 'Your story is cut and open. Now tell me the look, like “make it hype” or “clean captions only”.'); }); }
+  catch (e) { setStage('Could not cut the story: ' + e.message, 0); }
 }
 function moveClip(i, d) { const j = i + d; if (j < 0 || j >= S.clips.length) return; [S.clips[i], S.clips[j]] = [S.clips[j], S.clips[i]]; renderClips(); }
 function dropClip(i) { S.clips.splice(i, 1); renderClips(); }
@@ -1080,6 +1131,7 @@ function setMode(m) {
   S.mode = m; document.body.dataset.mode = m; localStorage.setItem('reelfx-mode', m);
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
   const lib = document.querySelector('#views button[data-v="lib"]'); if (lib) lib.textContent = m === 'ai' ? 'AI' : 'Templates';
+  if (S.clips) renderClips();
 }
 function chatAdd(cls, html) { $('hello').style.display = 'none'; const d = document.createElement('div'); d.className = 'msg ' + cls; d.innerHTML = html; $('chat').appendChild(d); $('chat').scrollTop = 1e9; return d; }
 const analyzeP = () => new Promise((ok, no) => analyze((e) => e ? no(e) : ok()));
@@ -1106,8 +1158,15 @@ function applyPlan(s) {
 }
 async function sendPrompt(text) {
   const q = (text || $('prompt').value).trim(); if (!q) return;
-  if (!S.project) { chatAdd('ai err', 'Drop a video first, then tell me how to edit it.'); return; }
   if (!S.ai || !S.ai.provider) { openConnect(); return; }
+  if (!S.project && S.clips.length) {                       // several clips and no video yet: this is about the story
+    $('prompt').value = '';
+    if (!S.story || !S.story.id) return cutStory(q);
+    if (S.story.busy) return;
+    try { const c = await api('/api/edit/ask', { id:S.story.id, text:q, timeline:null }); S.story.busy = true; storyShow(c); renderClips(); storyPoll(); } catch (e) { chatAdd('ai err', esc(e.message)); }
+    return;
+  }
+  if (!S.project) { chatAdd('ai err', 'Drop a video first, then tell me how to edit it.'); return; }
   $('prompt').value = ''; chatAdd('me', esc(q)); $('sendBtn').disabled = true;
   const wait = chatAdd('ai', S.analyzed ? 'Reading your video…' : 'Listening to your video first…');
   try {
@@ -1189,7 +1248,7 @@ const HELP = {
   openrouter: () => 'Paste a key from openrouter.ai/keys. Any model it serves works.',
 };
 async function loadSettings() {
-  S.ai = await api('/api/settings'); const p = S.ai.providers.find(x => x.id === S.ai.provider);
+  S.ai = await api('/api/settings'); const p = S.ai.providers.find(x => x.id === S.ai.provider); if (S.clips) renderClips();
   $('claudeTxt').textContent = p ? p.name : 'Connect an AI'; $('claudeDot').classList.toggle('on', !!p);
   $('connTxt').innerHTML = p ? `Using <b>${esc(p.name)}</b>` : 'No AI connected'; $('connDot').classList.toggle('on', !!p); $('connBtn').textContent = p ? 'Change' : 'Connect';
 }
