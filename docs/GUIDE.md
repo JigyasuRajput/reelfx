@@ -69,6 +69,8 @@ They are loud: 2 to 3 seconds on a hook or a strong word works best (20 seconds 
 
 **The timeline** shows the whole edit: your video with the cut parts striped, then the template's words, moves and sounds, then your own effects. Click anything to jump there.
 
+**More clips:** press **+ Add video** (or drop a file on the open video) and the clip goes on the end. Your template, words, effects, corrected words and pictures stay. **Clips** moves or removes them, and effects move with their clip. **New video** starts over.
+
 **Captions & Effects** is your full video, no cuts unless you switch them on. From the terminal: `reelfx custom clip.mp4 --captions-style neon` or `--edits edits.json`.
 
 Everything runs on your machine. Projects live in `~/.reelfx/projects`, and template preview clips go in `~/.reelfx/previews/<template>.mp4`.

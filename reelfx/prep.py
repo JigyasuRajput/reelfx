@@ -12,6 +12,41 @@ FORMATS = {'9:16': (1080, 1920), '16:9': (1920, 1080), '4:5': (1080, 1350)}
 
 
 # ---------------------------------------------------------------- transcription
+def hear(wav, b, lead=0.0):
+    """Whisper on a wav -> [{w, t0, t1}]. lead: seconds of silence put in front first (the times are without it)."""
+    src = wav
+    if lead:
+        src = f'{b}/lead.wav'
+        run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-af', f'adelay={round(lead * 1000)}', src])
+    threads = str(min(os.cpu_count() or 4, 8))        # whisper's default is 4; CPU-only machines (most Windows PCs) gain the most
+    run([whisper_program(), '-m', whisper_model(), '-f', src, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np', '-pp'],   # -pp: progress, for the app
+        heavy=True, stdout=subprocess.DEVNULL)
+    if lead:
+        os.remove(src)
+    words = []
+    for seg in json.load(open(f'{b}/whisper.json'))['transcription']:
+        txt = seg['text'].strip()
+        if not txt or txt.startswith('['):
+            continue
+        t0, t1 = max(seg['offsets']['from'] / 1000 - lead, 0), max(seg['offsets']['to'] / 1000 - lead, 0)
+        if not re.search(r'[A-Za-z0-9]', txt) and words:            # bare punctuation -> glue to previous word
+            words[-1]['w'] += txt
+            continue
+        words.append(dict(w=txt, t0=round(t0, 3), t1=round(max(t1, t0 + 0.05), 3)))
+    return words
+
+
+def unheard(words, db, hop=0.01, longest=1.2):
+    """Seconds that sound like talking but have no word. A word counts for 1.2 s at most: whisper can stretch one over all it skipped."""
+    if not db:
+        return 0.0
+    thr, said = voice_level(db), [False] * len(db)
+    for w in words:
+        for i in range(int(w['t0'] / hop), min(int(min(w['t1'], w['t0'] + longest) / hop) + 1, len(db))):
+            said[i] = True
+    return sum(1 for v, s in zip(db, said) if v > thr and not s) * hop
+
+
 def transcribe(src, b):
     wav, out = f'{b}/src.wav', f'{b}/words_src.json'
     wkey = f'{b}/src.wav.key'                            # which file the audio came from (trimmed or the whole video)
@@ -29,22 +64,15 @@ def transcribe(src, b):
             return json.load(open(out))
         if no_runtime():
             raise SystemExit('reelfx: ' + RUNTIME)
-        wc = whisper_program()
-        threads = str(min(os.cpu_count() or 4, 8))    # whisper's default is 4; CPU-only machines (most Windows PCs) gain the most
-        run([wc, '-m', whisper_model(), '-f', wav, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np', '-pp'],   # -pp: progress, for the app
-            heavy=True, stdout=subprocess.DEVNULL)
-        raw = json.load(open(f'{b}/whisper.json'))['transcription']
-        words = []
-        for seg in raw:
-            txt = seg['text'].strip()
-            if not txt or txt.startswith('['):
-                continue
-            t0, t1 = seg['offsets']['from'] / 1000, seg['offsets']['to'] / 1000
-            if not re.search(r'[A-Za-z0-9]', txt) and words:        # bare punctuation -> glue to previous word
-                words[-1]['w'] += txt
-                continue
-            words.append(dict(w=txt, t0=round(t0, 3), t1=round(max(t1, t0 + 0.05), 3)))
-        refine(words, loudness(wav))
+        db = loudness(wav)
+        words = hear(wav, b)
+        lost = unheard(words, db)
+        if lost > 1.5 and len(db) < 300 * 100:             # speech from the very first moment: whisper sometimes skips most of it. Silence in front helps
+            log(f'transcript: {lost:.0f} s of talking have no words, listening again')
+            again = hear(wav, b, lead=0.4)
+            if len(again) > len(words) and unheard(again, db) < lost * 0.6:
+                words = again
+        refine(words, db)
         json.dump(words, open(out, 'w'), indent=0)
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         shutil.copy(out, cache)
