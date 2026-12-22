@@ -159,4 +159,4 @@ jobs:
           env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
       - name: A new terminal finds everything
         run: |
-          env -i HOME="$HOME" USER="$USER" TERM=xterm /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; bin/reelfx doctor'
+          env -i HOME="$HOME" USER="$USER" TERM=xterm /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; cd /; reelfx doctor'
