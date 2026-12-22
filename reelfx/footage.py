@@ -1,4 +1,4 @@
-"""FOOTAGE: the clips you drop into the new editor (reelfx app, /editor).
+"""FOOTAGE: the clips behind "Cut into a story" in the app: each one copied, made light (proxy), listened to and looked at.
 
 An edit is a folder in ~/.reelfx/edits/<id>/ with edit.json and one folder per clip:
   clips/<id>/source.mov   your file, copied as it is (the one you dropped is never touched or renamed)
@@ -17,13 +17,13 @@ import json, math, os, queue, re, shutil, subprocess, threading, time, uuid
 from . import brain
 from .util import probe, log
 
-EDITS = os.path.expanduser('~/.reelfx/edits')
+EDITS = os.path.expanduser(os.environ.get('REELFX_EDITS') or '~/.reelfx/edits')
 VIDEO = ('.mp4', '.mov', '.m4v', '.webm', '.mkv', '.avi')
 PICTURE = ('.jpg', '.jpeg', '.png', '.webp')
 MOST = 40                                                 # clips in one edit
 FRAMES = 12
 LOCK = threading.RLock()
-QUEUE, WAITING = queue.Queue(), set()
+QUEUE, EARS, WAITING = queue.Queue(), queue.Queue(), set()      # pictures, then listening (each in its own thread)
 NOW = lambda: round(time.time(), 1)
 
 
@@ -414,8 +414,23 @@ def work():
     while True:
         eid, cid = QUEUE.get()
         try:
-            prepare(eid, cid)
+            if prepare(eid, cid):                          # pictures done: listening runs beside the next clip's pictures
+                EARS.put((eid, cid))
+                if not any(t.name == 'ears' for t in threading.enumerate()):
+                    threading.Thread(target=hear, name='ears', daemon=True).start()
+                continue
         except Exception as x:                             # the edit or the clip went away: nothing to tell anyone
+            log('footage:', x)
+        with LOCK:
+            WAITING.discard((eid, cid))
+
+
+def hear():
+    while True:
+        eid, cid = EARS.get()
+        try:
+            listened(eid, cid)
+        except Exception as x:
             log('footage:', x)
         finally:
             with LOCK:
@@ -439,6 +454,13 @@ def prepare(eid, cid):
         return change(eid, cid, state='ready')
     draw_film(eid, cid, d, c)
     change(eid, cid, state='listening')
+    return True
+
+
+def listened(eid, cid):
+    c, d = clip_of(load(eid), cid), folder(eid, cid)
+    if c.get('removed'):
+        return
     try:
         ws = listen(d, c)
     except (SystemExit, Exception) as x:                   # no speech program, or it failed: the clip still works, without words
