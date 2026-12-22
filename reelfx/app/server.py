@@ -776,8 +776,34 @@ def early_model():
         print(e, flush=True)
 
 
+def taken(port):
+    """Who answers on this port: 'reelfx', 'other', or None. (Asked first: Windows lets two programs open the same port.)"""
+    import http.client, socket
+    try:
+        socket.create_connection(('127.0.0.1', port), timeout=1).close()
+    except OSError:
+        return None
+    c = http.client.HTTPConnection('127.0.0.1', port, timeout=4)
+    try:
+        c.request('GET', '/api/update')
+        return 'reelfx' if 'boot' in json.loads(c.getresponse().read()) else 'other'
+    except (OSError, ValueError, TypeError, http.client.HTTPException):
+        return 'other'
+    finally:
+        c.close()
+
+
 def main(port=8765, open_browser=True):
     os.makedirs(PROJ, exist_ok=True); os.makedirs(PREV, exist_ok=True)
+    who = taken(port)
+    if who == 'reelfx':                                    # typed `reelfx app` twice: show them the one that is open
+        url = f'http://127.0.0.1:{port}'
+        print(f'reelfx is already running at {url}', flush=True)
+        if open_browser:
+            webbrowser.open(url)
+        return
+    if who:                                                # another program lives here: the next free one
+        port = next((p for p in range(port + 1, port + 40) if not taken(p)), port)
     srv = SERVER['srv'] = ThreadingHTTPServer(('127.0.0.1', port), H)
     url = f'http://127.0.0.1:{port}'
     print(f'reelfx app running at {url}  (Ctrl+C to stop)', flush=True)
