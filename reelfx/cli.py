@@ -277,10 +277,32 @@ def main(argv=None):
     d = sub.add_parser('doctor', help='check ffmpeg, node, whisper, model, HyperFrames')
     d.add_argument('--fix', action='store_true', help='download a Whisper model if none is found')
 
+    ex = sub.add_parser('export', help='export an edit from the new editor (its timeline, with captions) as an MP4')
+    ex.add_argument('edit', nargs='?', default='latest', help='the edit\'s id or name (default: the newest edit)')
+    ex.add_argument('--shape', choices=['9:16', '4:5', '1:1', '16:9'], help='frame shape (default: the one picked in the editor)')
+    ex.add_argument('--no-captions', action='store_true'); ex.add_argument('--draft', action='store_true', help='half size, fast')
+    ex.add_argument('-o', '--output', help='where the MP4 goes (default: ~/.reelfx/edits/<id>/exports/)')
+
     up = sub.add_parser('update', help='get the newest reelfx from GitHub')
     up.add_argument('--check', action='store_true', help='only say what is new')
 
     a = ap.parse_args(argv)
+    if a.cmd == 'export':
+        from . import export, footage
+        es = footage.edits()
+        e = es[0] if a.edit == 'latest' and es else next((x for x in es if a.edit in (x['id'], x['name'])), None)
+        if not e:
+            sys.exit(f'reelfx: no edit called "{a.edit}" (open the editor with: reelfx app)')
+        last = [-1]
+
+        def said(pct, what):
+            if int(pct) // 10 != last[0]:
+                last[0] = int(pct) // 10; print(f'export: {int(pct)}% {what}', flush=True)
+        try:
+            print(export.run(e['id'], a.shape, False if a.no_captions else None, a.draft, a.output and os.path.abspath(a.output), said_=said))
+        except ValueError as x:
+            sys.exit(f'reelfx: {x}')
+        return
     if a.cmd == 'update':
         from . import update
         return update.main(a.check)

@@ -330,6 +330,17 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/edit':
                 from .. import footage
                 return self.send_json(footage.opened(parse_qs(u.query).get('id', [''])[0]))
+            if p in ('/api/edit/captions', '/api/edit/export'):     # the captions the timeline will get; how its export is going
+                from .. import export
+                eid = parse_qs(u.query).get('id', [''])[0]
+                return self.send_json(export.captions(eid, exact=True) if p.endswith('captions') else export.state(eid))
+            if p.startswith('/export/'):                        # a finished export: /export/<edit>/<file>.mp4
+                from .. import export
+                eid, _, name = unquote(p[len('/export/'):]).partition('/')
+                try:
+                    return self.send_file(export.file(eid, name))
+                except ValueError as x:
+                    return self.send_json({'error': str(x)}, 404)
             if p == '/api/edit/chat':
                 from .. import director
                 return self.send_json(director.chat(parse_qs(u.query).get('id', [''])[0]))
@@ -462,6 +473,15 @@ class H(BaseHTTPRequestHandler):
                     from .. import director
                     return self.send_json({'ask': lambda: director.ask(o['id'], o.get('text'), o.get('timeline')), 'rough': lambda: director.rough(o['id']),
                                            'stop': lambda: director.stop(o['id']), 'plan': lambda: director.mark(o['id'], o.get('message'), o.get('state'))}[do]())
+                if do == 'word':                                         # fix a word of the captions
+                    return self.send_json(footage.fix_word(o['id'], o.get('clip'), o.get('i'), o.get('text')))
+                if do in ('export', 'halt', 'reveal'):                   # export the timeline as an MP4, stop it, show it in its folder
+                    from .. import export
+                    if do == 'export':
+                        return self.send_json(export.start(o['id'], o.get('shape'), o.get('captions'), bool(o.get('fast'))))
+                    if do == 'halt':
+                        return self.send_json(export.stop(o['id']))
+                    return self.send_json(dict(ok=export.reveal(o['id'], str(o.get('file') or ''))))
                 if do == 'rename':
                     footage.rename(o['id'], o.get('name'), o.get('clip'))
                 elif do in ('remove', 'restore'):

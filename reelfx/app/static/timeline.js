@@ -55,7 +55,7 @@ const TL = (() => {
     T.dirty = true; if (T.saving) return; T.saving = true;
     while (T.dirty) {
       T.dirty = false;
-      try { await api('/api/edit/timeline', { id:T.eid, timeline:T.tl }); if (T.bad) toast('Saved again.'); T.bad = false; }
+      try { await api('/api/edit/timeline', { id:T.eid, timeline:T.tl }); if (T.bad) toast('Saved again.'); T.bad = false; if (!T.dirty) caps(); }
       catch (e) { if (!T.bad) fail(new Error('Your timeline is not being saved. Is reelfx still running?')); T.bad = T.dirty = true; await new Promise(r => setTimeout(r, 2500)); }
     }
     T.saving = false;
@@ -119,6 +119,10 @@ const TL = (() => {
       s.v.onloadeddata = s.img.onload = () => d.classList.add('ready'); return s;
     };
     const L = { a:mk(), b:mk() };
+    L.frame = (s, p) => {                                      // reframed: which part stays in the frame, how close (export.py does the same)
+      const whole = p.fit === 'whole', x = p.pos ? p.pos[0] * 100 : 50, y = p.pos ? p.pos[1] * 100 : 50, z = whole ? 1 : p.zoom || 1;
+      for (const e of [s.v, s.img]) { e.style.objectPosition = whole ? '' : `${x}% ${y}%`; e.style.transformOrigin = `${x}% ${y}%`; e.style.transform = z > 1 ? `scale(${z})` : ''; }
+    };
     const seek = (s, t) => { if (s.pic || Math.abs(s.v.currentTime - t) < .015) return; if (s.v.seeking && s.v.readyState) s.want = t; else { s.want = null; s.v.currentTime = t; } };
     L.load = (s, p, t) => {
       const c = clipOf(p.clip), pic = c.kind !== 'video', src = file(c, pic ? 'poster.jpg' : 'proxy.mp4');
@@ -128,7 +132,7 @@ const TL = (() => {
     L.show = (p, t, free) => {                                 // free: it is playing, do not pull it back
       box.hidden = false;
       if (L.a.id !== p.id) { if (L.b.id !== p.id) L.load(L.b, p, t); [L.a, L.b] = [L.b, L.a]; L.b.v.pause(); L.a.d.classList.add('on'); L.b.d.classList.remove('on'); free = false; }
-      L.a.d.classList.toggle('whole', p.fit === 'whole'); if (!free) seek(L.a, t);
+      L.a.d.classList.toggle('whole', p.fit === 'whole'); L.frame(L.a, p); if (!free) seek(L.a, t);
     };
     L.next = (p) => { if (p && L.b.id !== p.id && L.a.id !== p.id) L.load(L.b, p, p.in); };
     L.hide = () => { box.hidden = true; L.a.v.pause(); };
@@ -144,6 +148,7 @@ const TL = (() => {
   function frame() {                                           // paused: show the frame at the white line
     if (!T.M) return; const m = T.tl && at(T.t); $('stage').classList.toggle('none', !m); shape(); if (T.on) return;
     if (m) { T.M.show(m.p, m.src); covering(false); } else { T.M.hide(); T.O.hide(); }
+    capAt();
   }
   function play() {
     if (!T.tl.main.length) return toast('Put a clip on the timeline first.');
@@ -163,14 +168,28 @@ const TL = (() => {
       t = m.a + len(p) + 1e-3;
       if (n.clip === p.clip && Math.abs(n.in - p.out) < .02 && !s.pic) s.id = n.id;          // only split, nothing cut: keep rolling
       else { T.M.show(n, n.in); if (!T.M.a.pic) T.M.a.v.play().catch(() => {}); }
-      sound(n); T.M.a.d.classList.toggle('whole', n.fit === 'whole'); T.M.next(T.tl.main[m.i + 2]);
+      sound(n); T.M.a.d.classList.toggle('whole', n.fit === 'whole'); T.M.frame(T.M.a, n); T.M.next(T.tl.main[m.i + 2]);
     }
-    T.t = t; covering(true); head(true); requestAnimationFrame(tick);
+    T.t = t; covering(true); head(true); capAt(); requestAnimationFrame(tick);
   }
+  /* ---------- captions: the lines the export draws (export.py), shown on the video at the white line */
+  function caps() {
+    clearTimeout(T.ct); const id = T.eid;
+    T.ct = setTimeout(async () => { try { const l = await api('/api/edit/captions?id=' + id); if (T.eid === id) { T.caps = l; capAt(true); CAPS.draw(); } } catch (e) {} }, 120);
+  }
+  function capAt(force) {
+    const box = $('caps'); if (!box || !T.tl) return; const t = T.t, c = T.tl.captions === false ? null : (T.caps || []).find(x => t >= x.t0 && t < x.t1);
+    if (box.querySelector('input')) return;                    // a word is being fixed
+    if (c !== T.capOn || force) { T.capOn = c; box.innerHTML = c ? c.words.map(w => `<span class="cw" data-c="${w.c}" data-i="${w.i}" title="Click to fix this word">${esc(w.w)}</span>`).join(' ') : ''; CAPS.now(c); }
+    if (c) box.querySelectorAll('.cw').forEach((s, i) => s.classList.toggle('on', t >= c.words[i].t - .02));
+  }
+  function captionsOn(on) { edit(tl => { if (on) delete tl.captions; else tl.captions = false; }); capAt(true); CAPS.draw(); }
+  function seek(t) { pause(); mode('cut'); T.t = clamp(t, 0, total()); head(); frame(); reveal(); }
   const RATIO = { '9:16':9 / 16, '4:5':4 / 5, '1:1':1, '16:9':16 / 9 };
   function auto() { const c = T.tl && T.tl.main[0] && clipOf(T.tl.main[0].clip); if (!c) return '9:16'; const r = Math.log(c.w / c.h); return Object.keys(RATIO).sort((a, b) => Math.abs(Math.log(RATIO[a]) - r) - Math.abs(Math.log(RATIO[b]) - r))[0]; }
   const ratio = () => RATIO[T.tl.shape || auto()];
-  function shape() { $('stage').style.setProperty('--r', ratio()); $('shape').value = T.tl.shape || ''; $('shape').options[0].textContent = `Shape: auto (${auto()})`; }
+  function capLow(y) { const tall = (T.tl.shape || auto()) === '9:16', v = y === undefined ? T.tl.cap && T.tl.cap.y : y; return tall ? clamp(v || .765, .2, .765) : clamp(v || .92, .1, .97); }
+  function shape() { const st = $('stage'); st.style.setProperty('--r', ratio()); st.dataset.shape = T.tl.shape || auto(); st.style.setProperty('--cy', capLow()); st.style.setProperty('--cs', (T.tl.cap && T.tl.cap.size) || 1); $('shape').value = T.tl.shape || ''; $('shape').options[0].textContent = `Shape: auto (${auto()})`; }
 
   /* ---------- drawing */
   const wide = () => $('tscroll').clientWidth;
@@ -203,7 +222,7 @@ const TL = (() => {
     $('tempty').hidden = m.length > 0; $('oempty').hidden = !m.length || T.tl.over.length > 0;
     const s = T.sel && find(T.sel); $('tundo').disabled = !T.undo.length; $('tredo').disabled = !T.redo.length; $('tsplit').disabled = $('ttight').disabled = !m.length; $('pcbar').hidden = !s;
     $('ttight').textContent = s && s.row === 'main' ? 'Cut pauses in this piece' : 'Cut pauses and repeats'; $('ttight').hidden = !!s && s.row === 'over';
-    if (s) { const c = clipOf(s.p.clip); $('tsound').hidden = !c.audio; $('tsound').textContent = silent(s) ? 'Unmute' : 'Mute'; $('tfit').textContent = s.p.fit === 'whole' ? 'Fill the frame' : 'Show it whole'; $('tfit').hidden = Math.abs(Math.log(c.w / c.h / ratio())) < .02; $('trow').textContent = s.row === 'main' ? 'Make it B-roll' : 'Move to your video'; }
+    if (s) { const c = clipOf(s.p.clip); $('tsound').hidden = !c.audio; $('tsound').textContent = silent(s) ? 'Unmute' : 'Mute'; $('tfit').textContent = s.p.fit === 'whole' ? 'Fill the frame' : 'Show it whole'; $('tfit').hidden = Math.abs(Math.log(c.w / c.h / ratio())) < .02; $('treset').hidden = !(s.p.pos || s.p.zoom) || s.p.fit === 'whole'; $('trow').textContent = s.row === 'main' ? 'Make it B-roll' : 'Move to your video'; }
     head(); art();
   }
   function pics(c) {                                           // film.jpg and wave.json of a clip, once
@@ -302,11 +321,63 @@ const TL = (() => {
     if (cut) { const v = document.getElementById('vid'); if (v) v.pause(); frame(); } else pause();
   }
   function marksUsed() { const n = {}; T.tl.main.concat(T.tl.over).forEach(p => { n[p.clip] = 1; }); const k = Object.keys(n).sort().join(); if (k !== T.used) { T.used = k; window.draw(); } }
+  /* ---------- on the video: drag the picture to reframe it, drag the captions to move them; scroll to zoom or to size them */
+  function under() {                                           // the piece you see at the white line: B-roll on top, else your video
+    if (!T.tl || !T.tl.main.length) return null; const o = T.t < total() - 1e-3 ? overAt(T.t) : null, m = at(T.t);
+    const p = o || (m && m.p); return p ? { p, row:o ? 'over' : 'main' } : null;
+  }
+  function commit(id, keys, was) {                             // one undo step for a whole drag or zoom
+    const s = find(id); if (!s) return; const now = {}; keys.forEach(k => { now[k] = s.p[k]; if (was[k] === undefined) delete s.p[k]; else s.p[k] = was[k]; });
+    edit(tl => { const p = tl[s.row][s.i]; keys.forEach(k => { if (now[k] === undefined) delete p[k]; else p[k] = now[k]; }); });
+  }
+  function commitCap(was) { const now = T.tl.cap; T.tl.cap = was; edit(tl => { if (now) tl.cap = now; else delete tl.cap; }); }
+  function grab(e) {
+    if (e.button || !T.tl || !T.tl.main.length) return; const st = $('stage'), r = st.getBoundingClientRect(), capEl = e.target.closest('#caps');
+    if (e.target.closest('input')) return;
+    const g = { x:e.clientX, y:e.clientY, moved:false, cap:!!(capEl && capEl.textContent.trim()), word:e.target.closest('.cw') };
+    const u = g.cap ? null : under(), c = u && clipOf(u.p.clip);
+    if (u) g.was = { pos:u.p.pos && [...u.p.pos], zoom:u.p.zoom }, g.id = u.p.id;
+    if (g.cap) g.capWas = T.tl.cap && { ...T.tl.cap }, g.y0 = capLow();
+    const move = (ev) => {
+      const dx = ev.clientX - g.x, dy = ev.clientY - g.y;
+      if (!g.moved && Math.hypot(dx, dy) < 5) return;
+      if (!g.moved) { g.moved = true; pause(); st.classList.add(g.cap ? 'dragcap' : 'dragpic'); if (u) { T.sel = u.p.id; draw(); } }
+      if (g.cap) { const y = capLow(g.y0 + dy / r.height); T.tl.cap = { ...(T.tl.cap || {}), y:r3(y) }; shape(); return; }
+      if (!u || u.p.fit === 'whole') return;
+      const z = u.p.zoom || 1, ar = c.kind === 'video' || c.w ? c.w / c.h : 1, sw = Math.max(r.width, r.height * ar) * z, sh = Math.max(r.height, r.width / ar) * z;
+      const x0 = g.was.pos ? g.was.pos[0] : .5, y0 = g.was.pos ? g.was.pos[1] : .5;
+      const x = sw - r.width > 1 ? clamp(x0 - dx / (sw - r.width), 0, 1) : x0, y = sh - r.height > 1 ? clamp(y0 - dy / (sh - r.height), 0, 1) : y0;
+      u.p.pos = [Math.round(x * 1e4) / 1e4, Math.round(y * 1e4) / 1e4]; frame();
+    };
+    const up = () => {
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', up); st.classList.remove('dragcap', 'dragpic');
+      if (!g.moved) { if (g.word) return CAPS.edit(g.word); return T.on ? pause() : play(); }
+      if (g.cap) return commitCap(g.capWas);
+      if (u && u.p.fit === 'whole') return toast('This one is shown whole. Press “Fill the frame” to choose what stays in the frame.');
+      if (u) commit(u.p.id, ['pos'], g.was);
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', up);
+  }
+  function wheel(e) {
+    if (!T.tl || !T.tl.main.length) return; e.preventDefault(); pause(); const k = Math.exp(-e.deltaY * (e.ctrlKey ? .01 : .001));
+    const capEl = e.target.closest('#caps'); clearTimeout(T.wt);
+    if (capEl && capEl.textContent.trim()) {                     // over the captions: their size
+      if (!T.wz || T.wz.cap !== true) T.wz = { cap:true, was:T.tl.cap && { ...T.tl.cap } };
+      T.tl.cap = { ...(T.tl.cap || {}), size:r3(clamp(((T.tl.cap && T.tl.cap.size) || 1) * k, .6, 1.8)) }; shape();
+      T.wt = setTimeout(() => { const w = T.wz; T.wz = null; commitCap(w.was); }, 450); return;
+    }
+    const u = under(); if (!u) return;
+    if (u.p.fit === 'whole') return toast('This one is shown whole. Press “Fill the frame” to zoom into it.');
+    if (!T.wz || T.wz.id !== u.p.id) { if (T.wz) { const w = T.wz; T.wz = null; w.cap ? commitCap(w.was) : commit(w.id, ['zoom'], w.was); } T.wz = { id:u.p.id, was:{ zoom:u.p.zoom } }; }
+    const z = clamp((u.p.zoom || 1) * k, 1, 4); if (z < 1.001) delete u.p.zoom; else u.p.zoom = r3(z); T.sel = u.p.id; frame(); draw();
+    T.wt = setTimeout(() => { const w = T.wz; T.wz = null; if (w) commit(w.id, ['zoom'], w.was); }, 450);
+  }
   function setup() {
     T.M = layer($('smain')); T.O = layer($('sover')); face();
-    $('tplay').onclick = () => T.on ? pause() : play(); $('stage').onclick = () => { if (T.tl.main.length) T.on ? pause() : play(); };
+    $('tplay').onclick = () => T.on ? pause() : play(); $('stage').onpointerdown = grab; $('stage').addEventListener('wheel', wheel, { passive:false });
     $('tundo').onclick = undo; $('tredo').onclick = redo; $('tsplit').onclick = split; $('ttight').onclick = tighten; $('tdel').onclick = del; $('trow').onclick = swapRow;
     $('tsound').onclick = () => { const s = find(T.sel); flag('mute', !silent(s)); }; $('tfit').onclick = () => { const s = find(T.sel); flag('fit', s.p.fit === 'whole' ? undefined : 'whole'); };
+    $('treset').onclick = () => { const s = find(T.sel); if (s) edit(tl => { delete tl[s.row][s.i].pos; delete tl[s.row][s.i].zoom; }); };
     $('tall').onclick = addAll; $('zin').onclick = () => zoom(1.5); $('zout').onclick = () => zoom(1 / 1.5); $('zfit').onclick = () => { T.auto = true; fit(); draw(); $('tscroll').scrollLeft = 0; };
     $('shape').onchange = (e) => { const v = e.target.value; edit(tl => { tl.shape = v || null; }); mode('cut'); }; $('tabClip').onclick = () => mode('clip'); $('tabCut').onclick = () => mode('cut');
     $('ruler').onpointerdown = scrub; $('tscroll').onscroll = art; $('tbody').onpointerdown = (e) => { if (e.target.closest('.pc, button, #ruler')) return; T.sel = null; draw(); if (e.pointerType !== 'touch') scrub(e); };
@@ -326,7 +397,7 @@ const TL = (() => {
   }
   function open(e) {                                           // the page got the edit (or news about its clips)
     if (T.eid !== e.id) { T.eid = e.id; T.tl = e.timeline; T.undo = []; T.redo = []; T.t = 0; T.sel = null; T.auto = true; T.used = T.tl.main.concat(T.tl.over).map(p => p.clip).filter((c, i, a) => a.indexOf(c) === i).sort().join(); mode(T.tl.main.length ? 'cut' : 'clip'); $('tl').hidden = !e.clips.length; fit(); }
-    draw(); frame();
+    draw(); frame(); caps();
   }
   function removed(cid) {                                      // a clip left the edit: its pieces go too. -> what undo needs
     const was = JSON.stringify(T.tl), n = T.tl.main.concat(T.tl.over).filter(p => p.clip === cid).length; if (!n) return { n };
@@ -338,5 +409,5 @@ const TL = (() => {
     pause(); T.sel = null; T.t = 0; T.auto = true; edit(t => Object.assign(t, o)); mode('cut'); frame(); $('tscroll').scrollLeft = 0; return true;
   }
   const uses = (cid) => !!T.tl && T.tl.main.concat(T.tl.over).some(p => p.clip === cid);
-  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC };
+  return { T, setup, open, set, undo, add, carry, mode, removed, restore, uses, usable, play, pause, piece, PIC, total, captionsOn, seek, refreshCaps:caps, shapeNow:() => T.tl.shape || auto() };
 })();
