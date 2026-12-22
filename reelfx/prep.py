@@ -5,7 +5,7 @@ All times after cutting are in OUTPUT seconds (the cut timeline)."""
 import re
 import json, math, os, re, subprocess, wave, array
 from . import model
-from .util import FPS, log, run, npx_hf, probe, whisper_model, whisper_cli, fresh
+from .util import FPS, log, run, npx_hf, probe, whisper_model, whisper_cli, fresh, no_runtime, RUNTIME
 
 PRE, POST, MAXGAP = 0.08, 0.14, 0.32   # padding kept around speech; gaps longer than MAXGAP are cut
 FORMATS = {'9:16': (1080, 1920), '16:9': (1920, 1080), '4:5': (1080, 1350)}
@@ -30,6 +30,8 @@ def transcribe(src, b):
         wc = whisper_cli()
         if not wc:
             raise SystemExit('reelfx: whisper.cpp (whisper-cli) not found. Run reelfx doctor for the fix.')
+        if no_runtime():
+            raise SystemExit('reelfx: ' + RUNTIME)
         threads = str(min(os.cpu_count() or 4, 8))    # whisper's default is 4; CPU-only machines (most Windows PCs) gain the most
         run([wc, '-m', whisper_model(), '-f', wav, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np', '-pp'],   # -pp: progress, for the app
             heavy=True, stdout=subprocess.DEVNULL)

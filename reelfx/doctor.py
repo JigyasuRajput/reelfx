@@ -31,7 +31,7 @@ def main(fix=False):
         check('numpy', True, numpy.__version__)
     except ImportError:
         check('numpy', False, 'not installed', 'run the installer again (it creates .venv with numpy)')
-    from .util import whisper_cli
+    from .util import whisper_cli, no_runtime, RUNTIME
     win = os.name == 'nt'
     hints = ({'ffmpeg': 'winget install Gyan.FFmpeg', 'node': 'winget install OpenJS.NodeJS.LTS', 'whisper-cli': 'run install.ps1 again (it downloads whisper.cpp)'} if win else
              {'ffmpeg': 'brew install ffmpeg', 'node': 'brew install node  (Node 22+)', 'whisper-cli': 'brew install whisper-cpp'})
@@ -44,6 +44,8 @@ def main(fix=False):
               'brew install ffmpeg-full' if not win else 'install an ffmpeg built with libass (gyan.dev builds have it)')
     wc = whisper_cli()
     check('whisper-cli', bool(wc), wc or 'not found', hints['whisper-cli'] + ', or set REELFX_WHISPER_CLI')
+    if win:
+        check('c++ runtime', not no_runtime(), 'missing' if no_runtime() else 'ready', RUNTIME)
     if shutil.which('node'):
         v = _ver([shutil.which('node'), '--version']).lstrip('v')
         major = int(v.split('.')[0]) if v[:1].isdigit() else 0

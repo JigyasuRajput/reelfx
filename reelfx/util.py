@@ -30,6 +30,16 @@ def whisper_cli():
     return None
 
 
+RUNTIME = ('Windows is missing the Microsoft C++ runtime, which the speech program needs. Install it from https://aka.ms/vs/17/release/vc_redist.'
+           + ('arm64' if 'ARM' in os.environ.get('PROCESSOR_ARCHITECTURE', '') else 'x64') + '.exe, then try again.')
+
+
+def no_runtime():
+    """True on a Windows PC without Microsoft's C++ runtime (many do not have it; install.ps1 adds it)."""
+    d = os.path.join(os.environ.get('SystemRoot', r'C:\Windows'), 'System32')
+    return WIN and not all(os.path.exists(os.path.join(d, f)) for f in ('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll', 'vcomp140.dll'))
+
+
 def log(*a):
     print('[reelfx]', *a, file=sys.stderr, flush=True)
 

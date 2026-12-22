@@ -9,6 +9,8 @@ on:
   pull_request:
     paths: [install.sh, install.ps1, .github/workflows/fresh.yml]
 
+concurrency: { group: 'fresh-${{ github.ref }}', cancel-in-progress: true }
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -51,8 +53,9 @@ jobs:
           # the python.exe every new Windows has: it only opens the Store
           $stub = "$env:LOCALAPPDATA\Microsoft\WindowsApps"; New-Item -ItemType Directory -Force $stub | Out-Null
           Remove-Item "$stub\python.exe" -Force -ErrorAction SilentlyContinue
-          Set-Content "$env:RUNNER_TEMP\stub.ps1" "Add-Type -OutputType ConsoleApplication -OutputAssembly '$stub\python.exe' -TypeDefinition 'class P { static int Main() { System.Console.Error.WriteLine(\`"Python was not found; run without arguments to install from the Microsoft Store\`"); return 9009; } }'"
-          powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$env:RUNNER_TEMP\stub.ps1"
+          Set-Content "$env:RUNNER_TEMP\stub.cs" 'class P { static int Main() { System.Console.Error.WriteLine("Python was not found; run without arguments to install from the Microsoft Store"); return 9009; } }'
+          & "$env:SystemRoot\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo "/out:$stub\python.exe" "$env:RUNNER_TEMP\stub.cs"
+          if (-not (Test-Path "$stub\python.exe")) { throw 'no fake python: this test would prove nothing' }
           # PATH as on a new PC, in the registry (what new windows read)
           $keep = "$env:SystemRoot\system32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;$env:SystemRoot\System32\WindowsPowerShell\v1.0\;$env:SystemRoot\System32\OpenSSH\"
           [Environment]::SetEnvironmentVariable('Path', $keep, 'Machine')
