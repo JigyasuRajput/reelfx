@@ -38,6 +38,12 @@ if [ -n "$need" ]; then
   if command -v brew >/dev/null; then echo "installing:$need"; brew_get $need;
   else echo "reelfx needs:$need. Install them (https://brew.sh on macOS), then run this again."; exit 1; fi
 fi
+# Captions in exports need an ffmpeg built with libass. Homebrew's plain ffmpeg dropped it in 8.0; ffmpeg-full has it
+# (installed beside it, reelfx finds it by itself).
+if command -v brew >/dev/null && ! ffmpeg -hide_banner -filters 2>/dev/null | grep -q " subtitles " \
+   && [ ! -x "$(brew --prefix)/opt/ffmpeg-full/bin/ffmpeg" ]; then
+  echo "installing ffmpeg-full (your ffmpeg cannot draw captions)"; brew_get ffmpeg-full
+fi
 
 # Python 3.10 or newer. macOS comes with 3.9, so with Homebrew get 3.12 when there is none (it lands in Homebrew's bin, on the PATH).
 pythons="${REELFX_PYTHON:-} python3.13 python3.12 python3.11 python3.10 python3.14 python3"

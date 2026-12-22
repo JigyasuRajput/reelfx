@@ -396,7 +396,7 @@ const TL = (() => {
     if ((k === 'home' || k === 'end') && inTl) { e.preventDefault(); pause(); T.t = k === 'home' ? 0 : total(); head(); frame(); reveal(); }
   }
   function open(e) {                                           // the page got the edit (or news about its clips)
-    if (T.eid !== e.id) { T.eid = e.id; T.tl = e.timeline; T.undo = []; T.redo = []; T.t = 0; T.sel = null; T.auto = true; T.used = T.tl.main.concat(T.tl.over).map(p => p.clip).filter((c, i, a) => a.indexOf(c) === i).sort().join(); mode(T.tl.main.length ? 'cut' : 'clip'); $('tl').hidden = !e.clips.length; fit(); }
+    if (T.eid !== e.id) { T.eid = e.id; T.tl = e.timeline || { main:[], over:[] }; T.undo = []; T.redo = []; T.t = 0; T.sel = null; T.auto = true; T.used = T.tl.main.concat(T.tl.over).map(p => p.clip).filter((c, i, a) => a.indexOf(c) === i).sort().join(); mode(T.tl.main.length ? 'cut' : 'clip'); $('tl').hidden = !e.clips.length; fit(); }
     draw(); frame(); caps();
   }
   function removed(cid) {                                      // a clip left the edit: its pieces go too. -> what undo needs

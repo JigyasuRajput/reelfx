@@ -104,7 +104,7 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
       - name: Tools
-        run: brew install ffmpeg whisper-cpp
+        run: brew install ffmpeg ffmpeg-full whisper-cpp
       - name: Small Whisper model
         run: |
           mkdir -p ~/.cache/whisper

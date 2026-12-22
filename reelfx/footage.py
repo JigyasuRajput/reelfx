@@ -37,7 +37,7 @@ def folder(eid, cid=None):
 def load(eid):
     try:
         return json.load(open(os.path.join(folder(eid), 'edit.json'), encoding='utf-8'))
-    except OSError:
+    except (OSError, TypeError):                           # TypeError: no edit id at all
         raise ValueError('That edit is not on this computer any more.')
 
 
@@ -70,7 +70,7 @@ def change(eid, cid, **kw):
 # ---------------------------------------------------------------- what the page does
 
 def new():
-    e = dict(id=uuid.uuid4().hex[:12], name='Untitled', created=NOW(), clips=[])
+    e = dict(id=uuid.uuid4().hex[:12], name='Untitled', created=NOW(), clips=[], timeline=dict(main=[], over=[]))
     os.makedirs(os.path.join(folder(e['id']), 'clips'))
     save(e)
     return e
