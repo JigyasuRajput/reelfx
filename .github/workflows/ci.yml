@@ -139,3 +139,24 @@ jobs:
         with:
           name: macos-renders
           path: '*.mp4'
+
+  # A Mac like many real ones: an Apple chip with the Intel Homebrew of an older Mac on it, and nothing else. install.sh has to sort it out alone.
+  mac-old-homebrew:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hide the good Homebrew, leave a broken one
+        run: |
+          sudo mv /opt/homebrew /opt/homebrew.away
+          sudo mkdir -p /usr/local/bin
+          printf '#!/bin/sh\necho "ruby: Bad CPU type in executable"; exit 1\n' | sudo tee /usr/local/bin/brew >/dev/null
+          sudo chmod +x /usr/local/bin/brew
+          mkdir -p ~/.cache/whisper
+          curl -sL -o ~/.cache/whisper/ggml-tiny.en.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin
+          echo "REELFX_WHISPER_MODEL=$HOME/.cache/whisper/ggml-tiny.en.bin" >> $GITHUB_ENV
+      - name: install.sh
+        run: env PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
+      - name: A new terminal finds everything
+        run: |
+          env -i HOME="$HOME" USER="$USER" TERM=xterm REELFX_WHISPER_MODEL="$REELFX_WHISPER_MODEL" /bin/zsh -lc 'set -e; command -v brew ffmpeg node whisper-cli; test "$(command -v brew)" = /opt/homebrew/bin/brew; ffmpeg -version | head -1; bin/reelfx doctor'

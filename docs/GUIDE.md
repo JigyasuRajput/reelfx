@@ -215,7 +215,7 @@ All you need is a laptop. Everything below is free. The one-command way:
 curl -fsSL https://raw.githubusercontent.com/igennova/reelfx/main/install.sh | sh
 ```
 
-It clones reelfx to `~/reelfx`, installs ffmpeg, whisper-cpp and node with Homebrew if they're missing, sets everything up and downloads a Whisper model (~1.6 GB, once). By hand, it's the steps below.
+It clones reelfx to `~/reelfx`, installs ffmpeg, whisper-cpp and node with Homebrew if they're missing (and Homebrew itself on an Apple-chip Mac that has none, or still has the Intel one of an older Mac: it asks for the Mac password once), sets everything up and downloads a Whisper model (~1.6 GB, once). By hand, it's the steps below.
 
 **Windows**, in PowerShell:
 
