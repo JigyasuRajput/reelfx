@@ -73,12 +73,12 @@ def _sheet(path, width=1400):
 
 
 def _edit_args(video, template, work, words=None, format=None, grade=None, start=None, end=None, captions=True,
-               smart=False, hook=None, card=None, palette=None, captions_style=None, segments=None, cut_silence=False):
+               smart=False, hook=None, card=None, palette=None, captions_style=None, segments=None, cut_silence=False, lang='auto'):
     T = {t['id']: t for t in _templates()}
     if template not in T:
         raise ValueError(f'unknown template {template!r}; call templates()')
     t = T[template]
-    a = t['cmd'] + [video, '--work', work]
+    a = t['cmd'] + [video, '--work', work, '--lang', lang]
     if start is not None:
         a += ['--start', str(float(start))]
     if end is not None:
@@ -170,11 +170,12 @@ def merge(videos: list[str], output: str | None = None, crossfade: float = 0.0, 
                       'moments (reveal, contrast, money, question...), suggested template, and best 20-60 s clips for long videos. '
                       'video can be a file path or an http(s) link (YouTube, a podcast, a talk: anything yt-dlp supports); a link is '
                       'downloaded once (best MP4 up to 1080p) and the result names the file to use with preview/render. '
-                      'Only edit videos the user owns or has permission to clip.')
-def analyze(video: str, start: float | None = None, end: float | None = None) -> str:
+                      'lang: the language of the captions: auto (Hindi speech is written as Hinglish), en, hinglish or hi (Hindi letters); '
+                      'give preview and render the same one. Only edit videos the user owns or has permission to clip.')
+def analyze(video: str, start: float | None = None, end: float | None = None, lang: str = 'auto') -> str:
     v = _video(video)
     work = os.path.join(HOME, _clip_id(v), 'plan')
-    a = ['plan', v, '--work', work, '--format', '9:16'] + (['--start', str(start)] if start is not None else []) + (['--end', str(end)] if end is not None else [])
+    a = ['plan', v, '--work', work, '--format', '9:16', '--lang', lang] + (['--start', str(start)] if start is not None else []) + (['--end', str(end)] if end is not None else [])
     r = _run(a)
     ws = json.load(open(os.path.join(work, 'build', 'words_src.json')))
     timed = ' '.join(f'[{w["t0"]:.1f}] {w["w"].strip()}' if i % 10 == 0 else w['w'].strip() for i, w in enumerate(ws))
@@ -187,10 +188,10 @@ def analyze(video: str, start: float | None = None, end: float | None = None) ->
 def preview(video: str, template: str, words: list[str] | None = None, format: str | None = None, grade: str | None = None,
             start: float | None = None, end: float | None = None, captions: bool = True, smart: bool = False, hook: str | None = None,
             card: str | None = None, palette: str | None = None, captions_style: str | None = None, segments: list[dict] | None = None,
-            cut_silence: bool = False) -> list:
+            cut_silence: bool = False, lang: str = 'auto') -> list:
     v = _video(video)
     work = os.path.join(HOME, _clip_id(v), template)
-    a = _edit_args(v, template, work, words, format, grade, start, end, captions, smart, hook, card, palette, captions_style, segments, cut_silence)
+    a = _edit_args(v, template, work, words, format, grade, start, end, captions, smart, hook, card, palette, captions_style, segments, cut_silence, lang)
     _run(a + ['--no-render'])
     sheet = os.path.join(work, 'snapshots', 'contact-sheet.jpg')
     sz_sheet, sz_note = os.path.join(work, 'snapshots', 'safe-zones.jpg'), ''
@@ -213,11 +214,11 @@ def preview(video: str, template: str, words: list[str] | None = None, format: s
 def render(video: str, template: str, output: str | None = None, words: list[str] | None = None, format: str | None = None,
            grade: str | None = None, start: float | None = None, end: float | None = None, captions: bool = True, smart: bool = False,
            hook: str | None = None, card: str | None = None, palette: str | None = None, captions_style: str | None = None,
-           segments: list[dict] | None = None, cut_silence: bool = False, background: bool = False) -> str:
+           segments: list[dict] | None = None, cut_silence: bool = False, lang: str = 'auto', background: bool = False) -> str:
     v = _video(video)
     work = os.path.join(HOME, _clip_id(v), template)
     out = os.path.abspath(os.path.expanduser(output)) if output else os.path.splitext(v)[0] + f'.{template}.mp4'
-    a = _edit_args(v, template, work, words, format, grade, start, end, captions, smart, hook, card, palette, captions_style, segments, cut_silence) + ['-o', out]
+    a = _edit_args(v, template, work, words, format, grade, start, end, captions, smart, hook, card, palette, captions_style, segments, cut_silence, lang) + ['-o', out]
     if not background:
         _run(a)
         return f'rendered {out}'

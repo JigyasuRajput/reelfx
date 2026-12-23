@@ -135,7 +135,7 @@ mkdir -p "$HOME/.local/bin" && ln -sf "$D/bin/reelfx" "$HOME/.local/bin/reelfx"
 mkdir -p "$HOME/.claude/skills"
 for s in "$D"/skills/*/; do ln -sfn "$s" "$HOME/.claude/skills/$(basename "$s")"; done
 
-# Checks everything and downloads a Whisper model (~1.6 GB, once) if none is found.
+# Checks everything and downloads a Whisper model (~1.1 GB, once) if none is found.
 "$D/bin/reelfx" doctor --fix || true
 
 # `reelfx` works in every new terminal: nothing to paste.

@@ -94,7 +94,7 @@ def find(words, src=None, wav=None, n=None, lo=8, hi=60, loud=None):
     en, cnt = [0.0], [0]
     for s in S:
         en.append(en[-1] + sum(score(w, med) for w in s)); cnt.append(cnt[-1] + len(s))
-    says = [' '.join(re.sub(r"[^\w' ]", '', w['w']).strip().lower() for w in s) for s in S]
+    says = [' '.join(re.sub(r"[^\w\u0900-\u0dff' ]", '', w['w']).strip().lower() for w in s) for s in S]
     hooks = [0 if EMPTY.match(t) else hook_score(s)[0] for s, t in zip(S, says)]
     asks = [s[-1]['w'].rstrip().endswith('?') for s in S]
     cands = []

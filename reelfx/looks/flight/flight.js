@@ -9,7 +9,7 @@ function cam(t){const K=DATA.cams;let i=0;while(i<K.length-1&&t>=K[i+1][0])i++;
  const v=at(i,t);v[2]=Math.max(v[2],1.075);const hw=(W/2+OV)/v[2],hh=(H/2+OV)/v[2];v[0]=cl(v[0],hw,W-hw);v[1]=cl(v[1],hh,H-hh);if(v[2]<1.12)v[3]=0;return v;}
 const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const O=DATA.objs.map((o,n)=>{const d=document.createElement('div');d.className='e '+(o.k||'');d.setAttribute('data-layout-ignore','');let h='';
- if(o.type==='hero')h=[...o.text].map(c=>`<i><b class="x d">${esc(c)}</b><b class="x l">${esc(c)}</b><b class="g">${esc(c)}</b></i>`).join('');
+ if(o.type==='hero')h=o.text.match(/(?:[\u0915-\u0939]\u093c?\u094d)*.[\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0951-\u0957\u0962\u0963]*/gsu).map(c=>`<i><b class="x d">${esc(c)}</b><b class="x l">${esc(c)}</b><b class="g">${esc(c)}</b></i>`).join('');
  else if(o.type==='curve')h=`<svg width="${W}" height="${H}"><path id="fp${n}" d="${o.d}" fill="none"/><g class="t"><text font-size="${o.fs}"><textPath href="#fp${n}" startOffset="50%" text-anchor="middle">${o.words.map(w=>`<tspan data-t="${w.t}" fill="${w.hot?DATA.hot:'#fff'}" fill-opacity="0">${esc(w.w)}</tspan>`).join(' ')}</textPath></text></g></svg>`;
  else if(o.type==='line')h=`<svg width="${W}" height="${H}">${o.d.map(p=>`<path d="${p}" stroke="${o.color}" stroke-width="${o.wd}" stroke-linecap="round" fill="none" ${o.lit?`style="filter:drop-shadow(0 0 ${12*KX}px ${o.color}) drop-shadow(0 0 ${28*KX}px ${o.color})"`:''}/>`).join('')}</svg>`;
  else if(o.type==='box')h=`<svg width="${W}" height="${H}"><rect x="${o.x-o.w/2}" y="${o.y-o.h/2}" width="${o.w}" height="${o.h}" fill="none" stroke="#fff" stroke-width="${2.4*KX}" stroke-dasharray="${9*KX} ${7*KX}"/></svg>`;

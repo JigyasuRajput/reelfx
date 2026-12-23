@@ -18,7 +18,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_doodle.json
   captions true/false"""
 import html, json, math, os, random, subprocess
 from ..safezone import cap_box, safe_top
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups
 from . import papercut
@@ -202,7 +202,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
     pf = f'{b}/plan_doodle.json'
     if replan or words or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, H, words, rolls), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     port = H > W; k = W / 1080 if port else H / 1080
     snd = papercut.library_sounds(A, SFX.write_all(A), SOUNDS, 'doodle')
     cue = lambda name, i, length, vol: papercut.cue(snd, name, i, length, vol) if name in snd else None

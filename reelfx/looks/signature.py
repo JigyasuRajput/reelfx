@@ -10,7 +10,7 @@
 Plan (editable): <work>/build/plan_signature.json - change "cards" (t0, t1, lines), "red" (times of red words),
 "push" (camera keyframes), then re-run. Delete it or pass --replan to regenerate."""
 import html, json, os
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups, score, STOP
 from .clean import plan as clean_plan
@@ -86,7 +86,7 @@ def build(r, replan=False, captions=True, words=None, src_wide=True):
     pf = f'{b}/plan_signature.json'
     if replan or words or not os.path.exists(pf):
         json.dump(plan(tl, dur, words), open(pf, 'w'), indent=1)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     (bx, by, bw, bh), cap_top = layout(W, H, src_wide)
     total = max([dur] + [c['t1'] for c in P['cards']])   # the closing card may run past the clip
     k = W / 1080

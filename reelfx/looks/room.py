@@ -13,7 +13,7 @@ Plan (editable): <work>/build/plan_room.json - "palette", "scenes" (t0, t1, side
 import html, json, os, re, shutil, subprocess
 from .. import project, sfx as SFX, brain
 from ..util import log
-from .common import clean, groups, STOP
+from .common import clean, groups, letters, STOP
 from ..safezone import cap_box
 
 PALETTES = {'white': ('#ffffff', '255,255,255'), 'ice': ('#9fe6ff', '120,215,255'), 'lime': ('#c8ff7a', '170,255,90'), 'amber': ('#ffcf7a', '255,185,80')}
@@ -271,7 +271,7 @@ def build(r, replan=False, captions=True, words=None, palette=None, images=None,
             typed = a + 0.5                              # nothing is typed before the camera can see it
             txt = ''
             for j, w in enumerate(g):
-                raw = w['w'].strip(); hi = ' hi' if round(w['t0'], 3) in lit else ''
+                raw = letters(w['w'].strip()); hi = ' hi' if round(w['t0'], 3) in lit else ''
                 txt += f'<span class="{hi.strip()}" style="white-space:nowrap">' + ''.join(f'<i class="c" id="l{i}_{g_i}_{j}_{m}" style="font-style:normal">{html.escape(ch)}</i>' for m, ch in enumerate(raw)) + '</span> '
                 stp = min(max((w['t1'] - w['t0']) * 0.8, 0.05) / max(len(raw), 1), 0.05)
                 js.append(f'tl.to("[id^=l{i}_{g_i}_{j}_]", {{opacity:1, duration:0.01, stagger:{stp:.4f}}}, {max(w["t0"], typed):.3f});')

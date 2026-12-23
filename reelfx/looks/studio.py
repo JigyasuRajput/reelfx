@@ -15,9 +15,9 @@ Plan (editable): <work>/build/plan_studio.json - "elements" (type, t0, t1, text,
 Delete it or pass --replan to regenerate."""
 import html, json, os, re
 from ..safezone import cap_box, safe_top
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
-from .common import clean, groups, STOP
+from .common import clean, groups, letters, STOP
 from .. import brain
 
 RED = '#E5262D'
@@ -199,7 +199,7 @@ def build(r, replan=False, captions=True, words=None, card=None, grid=False):
     pf = f'{b}/plan_{"grid" if grid else "studio"}.json'
     if replan or words or card or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, words, card, grid), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     k = min(W, H) / 1080
     port = H > W
     from .papercut import library_sounds, cue
@@ -291,7 +291,7 @@ def build(r, replan=False, captions=True, words=None, card=None, grid=False):
         elif e['type'] == 'heading':
             n = len(e['text'])
             fs = round(min((84 if port else 76) * k, W * 0.9 / max(min(n, 22) * 0.62, 1)))
-            chars = ' '.join('<span class="wd">' + ''.join(f'<span class="c">{html.escape(c)}</span>' for c in w) + '</span>'
+            chars = ' '.join('<span class="wd">' + ''.join(f'<span class="c">{html.escape(c)}</span>' for c in letters(w)) + '</span>'
                              for w in e['text'].split())          # letters animate, but lines only break between words
             late.append(f'      <div id="e{i}" {clip.format("heading u", 32 + i % 2)} style="font-size:{fs}px">{chars}</div>')
             js += [f'tl.fromTo("#e{i} .c", {{opacity:0, filter:"blur(10px)", y:10}}, {{opacity:1, filter:"blur(0px)", y:0, duration:0.35, stagger:{min(0.035, 0.6 / max(n, 1)):.3f}, ease:"power2.out"}}, {a:.3f});',

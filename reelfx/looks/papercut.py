@@ -24,9 +24,9 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_papercut.json
 Edit it, then re-run without --replan. Delete it (or --replan) to regenerate."""
 import html, json, math, os, random, subprocess
 from ..safezone import safe_top
-from .. import project, sfx as SFX, brain
+from .. import mine, project, sfx as SFX, brain
 from ..util import log
-from .common import clean, groups, score, STOP
+from .common import clean, groups, letters, score, STOP
 
 STICK = 0.86          # the sticker cutout is shown at this scale, standing on the bottom edge
 
@@ -374,7 +374,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
     rolls = json.load(open(rf))
     if replan or words or palette or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, H, palette or 'kraft', words, rolls), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     pal = PALETTES.get(P.get('palette'), PALETTES['kraft'])
     L = layout(W, H); k = L['k']; C = L['card']
     snd = library_sounds(A, SFX.write_all(A))
@@ -444,19 +444,19 @@ def build(r, replan=False, captions=True, words=None, palette=None):
         row = head(wd['t0'] + 0.3)
         fs, top = word_box(wd['text'], place, L, W, H, H - (H - row[2]) * STICK)
         rr = random.Random(i * 31 + 7)
-        letters = []
-        for j, ch in enumerate(wd['text']):
+        scraps = []
+        for j, ch in enumerate(letters(wd['text'])):
             if ch == ' ':
-                letters.append('<span class="lw" style="width:0.3em"></span>'); continue
+                scraps.append('<span class="lw" style="width:0.3em"></span>'); continue
             bg, fg = rr.choice(pal['scraps']); fam, wt, sty, up = rr.choice(FONTS)
             c = ch.upper() if up else ch.lower()
             sz = fs * rr.uniform(0.86, 1.08) * (0.8 if fam == 'Anton' else 0.72 if fam == 'Unbounded' else 1)
-            letters.append(f'<span class="lw"><span class="l" style="background:{bg};color:{fg};font-family:{fam};font-weight:{wt};font-style:{sty};font-size:{sz:.0f}px;'
+            scraps.append(f'<span class="lw"><span class="l" style="background:{bg};color:{fg};font-family:{fam};font-weight:{wt};font-style:{sty};font-size:{sz:.0f}px;'
                            f'transform:rotate({rr.uniform(-9, 9):.1f}deg) translateY({rr.uniform(-0.06, 0.06) * fs:.0f}px);clip-path:{scrap(i * 100 + j)}">{html.escape(c)}</span></span>')
         el = (f'      <div id="rw{i}" class="clip ransom" data-start="{wd["t0"]:.3f}" data-duration="{wd["t1"] - wd["t0"]:.3f}" data-track-index="{3 + i % 2 if place == "behind" else 30 + i % 2}" '
-              f'style="top:{top:.0f}px"><div class="boil">{"".join(letters)}</div></div>')
+              f'style="top:{top:.0f}px"><div class="boil">{"".join(scraps)}</div></div>')
         (body if place == 'behind' else late).append(el)
-        n = sum(1 for ch in wd['text'] if ch != ' ')
+        n = sum(1 for ch in letters(wd['text']) if ch != ' ')
         js += [f'tl.fromTo("#rw{i} .lw", {{scale:1.7, opacity:0}}, {{scale:1, opacity:1, duration:0.06, ease:"steps(2)", stagger:{min(0.07, 0.5 / max(n, 1)):.3f}}}, {wd["t0"]:.3f});',
                f'boil("#rw{i} .boil", {wd["t0"]:.3f}, {wd["t1"]:.3f}, 1.2, {2 * k:.1f}, {11 + i});',
                *([] if wd['t1'] >= dur - 0.05 else   # the closing word stays to the end

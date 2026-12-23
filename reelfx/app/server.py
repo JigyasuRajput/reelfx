@@ -212,15 +212,15 @@ def update(j, log):
         snd = size.endswith('(sound)')
         j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
         j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
-    sm = re.findall(r'speech model: (\d+)% of', txt)
+    sm = re.findall(r'speech model: (\d+)% of ([\d.]+ GB)', txt)
     if txt.rstrip().endswith('speech program: downloading it (9 MB, only this once)'):
         j['stage'] = 'Getting the speech program, only this once'
     if sm and 'whisper' not in txt.rsplit('speech model: ', 1)[-1]:      # the first video on this computer
-        if 'speech model: ready' in txt or int(sm[-1]) >= 100:
+        if 'speech model: ready' in txt or int(sm[-1][0]) >= 100:
             j['stage'] = 'Checking the speech model'
         else:
-            j['progress'] = max(j['progress'], 2 + int(sm[-1]) * 12 // 100)
-            j['stage'] = f'Getting the speech model, only this once · {sm[-1]}% of 1.6 GB'
+            j['progress'] = max(j['progress'], 2 + int(sm[-1][0]) * 12 // 100)
+            j['stage'] = f'Getting the speech model, only this once · {sm[-1][0]}% of {sm[-1][1]}'
     j['tail'] = txt[-600:]
 
 
@@ -260,6 +260,17 @@ def images(pid):
             for f in sorted(os.listdir(d)) if f.lower().endswith(IMG + VID)] if os.path.isdir(d) else []
 
 
+def heard_in(pid):
+    """The language the project's transcript is in: en, hinglish, hi..."""
+    from .. import prep
+    return prep.written(os.path.join(project_dir(pid), 'plan', 'build'))['lang']
+
+
+def lang_args(o):
+    from .. import prep
+    return ['--lang', o['lang']] if o.get('lang') in prep.LANGS else []
+
+
 def common_args(o, inp, work):
     a = [inp, '--work', work]
     for k in ('start', 'end'):
@@ -270,6 +281,7 @@ def common_args(o, inp, work):
             a += [f'--{k}', ','.join(f'{max(float(x), 0):.3f}-{float(y):.3f}' for x, y in o[k])]
     if o.get('format'):
         a += ['--format', o['format']]
+    a += lang_args(o)
     if o.get('grade') and o['grade'] != 'auto':
         a += ['--grade', o['grade']]
     if o.get('smart'):
@@ -314,7 +326,7 @@ def plan_summary(pid, clips=False):
     edl = json.load(open(edl_f))
     ws = json.load(open(ws_f)) if os.path.exists(ws_f) else []
     best = best_clips(pid, fresh=True) if clips else []    # the whole video was analyzed: its best clips, for shorts
-    return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
+    return dict(edl=edl, lang=heard_in(pid), clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
                 timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:60000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
 
@@ -368,6 +380,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_file(os.path.join(STATIC, 'index.html'))
             if p == '/editor':                                  # one app now: the clip-cutting brain lives in the AI chat of /
                 self.send_response(302); self.send_header('Location', '/'); self.end_headers(); return
+            if p == '/api/speech':                              # can the speech model here write Hinglish, or is there one to download first?
+                from .. import model
+                return self.send_json(dict(hindi=not model.find() or bool(model.find(model.HINDI)), size=model.GB))
             if p == '/api/edits':
                 from .. import footage
                 return self.send_json(footage.edits())
@@ -673,7 +688,7 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/analyze':                                 # transcript + the editor brain's plan
                 o = self.body(); pid = o['id']
                 inp, meta = input_file(pid)
-                args = ['plan', inp, '--work', os.path.join(project_dir(pid), 'plan'), '--format', '9:16']
+                args = ['plan', inp, '--work', os.path.join(project_dir(pid), 'plan'), '--format', '9:16'] + lang_args(o)
                 for k in ('start', 'end'):
                     if o.get(k) not in (None, ''):
                         args += [f'--{k}', str(float(o[k]))]
@@ -700,9 +715,9 @@ class H(BaseHTTPRequestHandler):
                 ff = inp + '.fixes.json'
                 fixes = json.load(open(ff)) if os.path.exists(ff) else []
                 old = ws[i]['w']
-                same = [x for x in fixes if min(t1, x['t1']) - max(t0, x['t0']) > 0.5 * min(t1 - t0, x['t1'] - x['t0'])]
+                same = [x for x in fixes if x.get('lang', 'en') == heard_in(pid) and min(t1, x['t1']) - max(t0, x['t0']) > 0.5 * min(t1 - t0, x['t1'] - x['t0'])]
                 frm = same[0].get('from', old.strip()) if same else old.strip()       # keep what whisper first heard
-                fixes = [x for x in fixes if x not in same] + [dict(t0=t0, t1=t1, w=w, **{'from': frm})]
+                fixes = [x for x in fixes if x not in same] + [dict(t0=t0, t1=t1, w=w, lang=heard_in(pid), **{'from': frm})]
                 json.dump(sorted(fixes, key=lambda x: x['t0']), open(ff, 'w'), indent=1, ensure_ascii=False)
                 ws[i]['w'] = old[:len(old) - len(old.lstrip())] + w
                 json.dump(ws, open(ws_f, 'w'), indent=0)
@@ -754,12 +769,12 @@ class H(BaseHTTPRequestHandler):
                     args += ['--cards', json.dumps(cards, ensure_ascii=False)]
                 from .. import project
                 what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')] + [pics, cards] + [o[x] for x in ('drop', 'keep') if o.get(x)]
-                from .. import over, rows
+                from .. import mine as own_changes, over, rows
                 off = float(o.get('start') or 0)               # your effects on top of a template (Captions & Effects has its own way)
                 mine = [] if t['id'] == 'custom' else [dict(sg, t0=max(float(sg['t0']) - off, 0), t1=max(float(sg['t1']) - off, 0))
                                                        for sg in o.get('segments') or [] if sg.get('type') in over.TOP]
                 def before():
-                    project.made_from(work, what); over.save(work, mine)
+                    project.made_from(work, what); over.save(work, mine); own_changes.save(work, o.get('mine') if t['id'] != 'custom' else None, off)
                 def timeline():                                # what the app's timeline shows: nothing is worth failing the edit for
                     try:
                         r, end = rows.read(work, off, meta['duration']), float(o.get('end') or meta['duration'])

@@ -13,6 +13,7 @@ Styles (id: look):
   neon       party: italic words pop in with a neon glow that cycles pink / cyan / lime
   pop        party: each word bounces in on its own colour pill"""
 import html
+from .common import letters
 
 STYLES = {
     'bold': 'Bold karaoke', 'cinema': 'Cinema subtitles', 'creator': 'Creator (outlined + white box)', 'studio': 'Studio (clean wide)',
@@ -155,7 +156,7 @@ def render(style, groups, W, H, keys=(), prefix='tx', dur_end=1e9, track=60, sto
             cls = 'w' + (' k' if key(w) else '') + (f' c{n % (4 if style == "pop" else 3)}' if style in ('neon', 'pop') else '')
             text = _esc(w['w']) + (' ' if style in ('cinema', 'studio', 'story', 'signature', 'boxed') else '')
             if style == 'typewriter':
-                text = ''.join(f'<span class="ch">{html.escape(c)}</span>' for c in w['w'].strip() + ' ')
+                text = ''.join(f'<span class="ch">{html.escape(c)}</span>' for c in letters(w['w'].strip() + ' '))
             spans.append(f'<span class="{cls}" data-t="{w["t0"]:.3f}" data-e="{w["t1"]:.3f}">{text}</span>')
             n += 1
         inner = ''.join(spans)

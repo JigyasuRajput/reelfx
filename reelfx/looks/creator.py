@@ -11,9 +11,9 @@ Plan (editable): <work>/build/plan_creator.json - "hook", "blocks" (t0, t1, word
 "keys" (yellow words). Delete it or pass --replan to regenerate."""
 import html, json, os, re
 from ..safezone import cap_box
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
-from .common import clean, groups, score, STOP
+from .common import clean, groups, letters, score, STOP
 
 YELLOW = '#FFD60A'
 EMOJI = [  # (word stems, emoji) - first match wins; kept to obvious, literal ones
@@ -88,7 +88,7 @@ def build(r, replan=False, captions=True, words=None, hook=None):
     pf = f'{b}/plan_creator.json'
     if replan or words or hook or not os.path.exists(pf):
         json.dump(plan(tl, dur, words, hook), open(pf, 'w'), indent=1)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     k = min(W, H) / 1080
     wide = W > H
     snd = SFX.write_all(A)
@@ -115,7 +115,7 @@ def build(r, replan=False, captions=True, words=None, hook=None):
     body = [f'      <video id="cam" class="clip full" src="assets/cam.mp4" data-start="0" data-media-start="0" data-duration="{dur:.3f}" data-track-index="1" data-has-audio="true"></video>']
     js, sounds = [], []
     heroes, keys = P['heroes'], P['keys']
-    chars = lambda s: ''.join(f'<span class="c">{html.escape(ch)}</span>' for ch in s)
+    chars = lambda s: ''.join(f'<span class="c">{html.escape(ch)}</span>' for ch in letters(s))
     if P['hook']:
         body.append(f'      <div id="hook" class="clip tx" data-start="0" data-duration="{P["hook_t1"] + 0.2:.3f}" data-track-index="8">{chars(P["hook"].upper())}</div>')
         js += [f'tl.fromTo("#hook .c", {{opacity:0}}, {{opacity:1, duration:0.01, stagger:{min(0.04, P["hook_t1"] * 0.5 / max(len(P["hook"]), 1)):.3f}, ease:"none"}}, 0.1);',

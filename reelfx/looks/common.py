@@ -7,11 +7,26 @@ all any both each few more most other some such no nor not only own same too ver
 did doing have has had having would could there here up down out off over under again further once like um uh yeah okay oh
 gonna wanna kind sort really actually basically literally get got go going im youre thats dont its
 ive ill id youve youll weve theyre theres heres whats lets cant wont isnt arent wasnt didnt doesnt been also
-think thinking know mean say said thing things make way well right lot also even still want need much many'''.split())
+think thinking know mean say said thing things make way well right lot also even still want need much many
+main hai hain ho hoga hogi hoti hota hu hun hoon tha thi ka ki ke ko mein se ne pe aur ya toh bhi hi na nahi nahin mat ye yeh yah wo woh voh
+kya kyun kyu kaise kab kaun kuch koi sab jo jab tab agar phir fir ab abhi bas bahut bohot apna apne apni mera mere meri tera tere teri
+tum tumhe tumhare tumhara aap aapko apko aapka aapke hum humne maine mujhe tumne unka uska uske uski iska iske iski isko usko isse usse
+kar karo karke karna karte karta karti kare karenge raha rahe rahi gaya gaye gayi wala wale wali haan bhai matlab liye sirf
+है हैं हो होगा होगी होता होती हूँ हूं था थी थे का की के को में से ने पे पर और या तो भी ही न नहीं मत ये यह वो वह क्या क्यों कैसे कब कौन
+कुछ कोई सब जो जब तब अगर फिर अब अभी बस बहुत अपना अपने अपनी मेरा मेरे मेरी तुम तुम्हें आप आपको आपका आपके हम मैं मैंने मुझे इस उस इसका उसका
+कर करो करके करना करते करता करती करे रहा रहे रही गया गए गई वाला वाले वाली हाँ हां भाई मतलब लिए सिर्फ'''.split())
+
+
+_LETTER = re.compile('(?:[\u0915-\u0939]\u093c?\u094d)*.[\u0900-\u0903\u093a-\u093c\u093e-\u094f\u0951-\u0957\u0962\u0963]*', re.S)
+
+
+def letters(s):
+    """The letters of a text, for effects that move them one by one. A Hindi letter keeps its vowel signs and joined half letters."""
+    return _LETTER.findall(s)
 
 
 def clean(w):
-    return re.sub(r"[^\w'$%&+-]", '', w).strip("'")
+    return re.sub(r"[^\w\u0900-\u0dff'$%&+-]", '', w).strip("'।॥")      # (Indic vowel signs are not \w)
 
 
 def score(w, med_db):

@@ -21,7 +21,7 @@ jobs:
         with: { node-version: '22' }
       - name: FFmpeg
         run: choco install ffmpeg -y --no-progress
-      - name: Small Whisper model (the installer would download the 1.6 GB one)
+      - name: Small Whisper model (the installer would download the 1.1 GB one)
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force "$HOME\.cache\whisper" | Out-Null
@@ -168,7 +168,7 @@ jobs:
       - name: install.sh (with the real speech model, half of it cut off first)
         run: |
           mkdir -p ~/.cache/reelfx
-          curl -sL -r 0-799999999 -o ~/.cache/reelfx/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
+          curl -sL -r 0-799999999 -o ~/.cache/reelfx/ggml-large-v3-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin
           env SHELL=/bin/zsh PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin ./install.sh
       - name: A new terminal finds everything
         run: |
