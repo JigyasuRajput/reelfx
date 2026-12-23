@@ -12,7 +12,7 @@ with a flash while glowing 3D spiral lines wind round them, passing behind you a
 Plan (editable): <work>/build/plan_spiral.json - "palette", "intro" (t0, t1), "heroes" (t0, t1, text, y = centre of the word
 in px, or null to sit it on your head). Delete it or pass --replan to regenerate."""
 import html, json, os
-from .. import project, sfx as SFX, brain
+from .. import mine, project, sfx as SFX, brain
 from ..util import log
 from .common import clean, groups
 from ..safezone import cap_box
@@ -84,7 +84,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
     pf = f'{b}/plan_spiral.json'
     if replan or words or not os.path.exists(pf):
         json.dump(plan(tl, dur, words), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     if palette:
         P['palette'] = palette
     C = PALETTES.get(P.get('palette'), PALETTES['ice'])

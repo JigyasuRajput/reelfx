@@ -170,6 +170,11 @@
   .cutl { position:absolute; width:1px; background:#ffffff14; pointer-events:none; }
   .rw { position:absolute; height:16px; border-radius:4px; font-size:10px; font-weight:500; line-height:14px; padding:0 5px; overflow:hidden; white-space:nowrap; border:1px solid #000; background:#2a2a2a; color:#e5e5e5; cursor:pointer; }
   .rw.words { background:#fafafa; color:#000; font-weight:600; } .rw.sounds { background:#1a1a1a; border-color:#3a3a3a; color:#a3a3a3; padding:0 3px; }
+  .rw.can { cursor:grab; } .rw.can:active { cursor:grabbing; } .rw .hl, .rw .hr { position:absolute; top:0; bottom:0; width:6px; cursor:ew-resize; } .rw .hl { left:0; } .rw .hr { right:0; }
+  .rw .x { display:none; position:absolute; right:6px; top:0; bottom:0; padding:0 4px; cursor:pointer; background:inherit; }
+  .rw.on { box-shadow:0 0 0 2px #fff, 0 2px 10px #000c; z-index:3; } .rw.on .x { display:block; } .rw.sounds.on { min-width:24px; }
+  .rwedit { position:absolute; z-index:6; height:20px; min-width:130px; border-radius:4px; border:1px solid #fff; background:#000; color:#fff; font:600 11px inherit; padding:0 6px; }
+  .rwback { background:none; border:0; color:var(--faint); font-size:11px; cursor:pointer; padding:0 0 0 5px; } .rwback:hover { color:#fff; }
   .rw:hover { box-shadow:0 0 0 1px #fafafa; z-index:2; }
   .rwhint { position:absolute; left:8px; font-size:11px; color:var(--faint); line-height:18px; pointer-events:none; }
   .seg-b.off { opacity:.35; border-style:dashed; }
@@ -761,7 +766,7 @@ async function liveTick() {
       if (!S.project || S.project.id !== JSON.parse(sig).id) { if (S.liveDrop === job) S.liveDrop = null; break; }      // another video is open now
       busy(false);
       if (j.status === 'done') {
-        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false);
+        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false); setTimeout(sayLost, 0);
         if (newTpl && S.focusT == null) S.focusT = 0.6;          // a new template: play it from the start
         if (first || S.liveShow || S.focusT != null) {
           showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0);
@@ -867,11 +872,11 @@ function clipEnds() {                                    // where each clip begi
     return { a, b, l:x ? x[1] : a, r:y ? y[0] : b }; }).map(c => c.r - c.l > 0.05 ? c : { ...c, l:c.a, r:c.a, gone:true }).filter(c => !c.gone);
 }
 function setEnds(a, b) { $('start').value = a > 0.05 ? +a.toFixed(2) : ''; $('end').value = b < dur() - 0.05 ? +b.toFixed(2) : ''; }
-function snap() { S.undo.push(JSON.stringify([$('start').value, $('end').value, S.drop, S.keep, S.segs])); if (S.undo.length > 60) S.undo.shift(); $('undoBtn').style.display = ''; }
+function snap() { S.undo.push(JSON.stringify([$('start').value, $('end').value, S.drop, S.keep, S.segs, S.mine])); if (S.undo.length > 60) S.undo.shift(); $('undoBtn').style.display = ''; }
 function noUndo() { S.undo = []; $('undoBtn').style.display = 'none'; }
 function undo() {
   if (!S.undo.length) return;
-  const [a, b, drop, keep, segs] = JSON.parse(S.undo.pop()); $('start').value = a; $('end').value = b; Object.assign(S, { drop, keep, segs, act:null, sel:null });
+  const [a, b, drop, keep, segs, mine] = JSON.parse(S.undo.pop()); $('start').value = a; $('end').value = b; Object.assign(S, { drop, keep, segs, mine, act:null, sel:null, rw:null });
   if (!S.undo.length) noUndo(); renderSegs(); drawTl();
 }
 function cutOut(a, b) {
@@ -888,6 +893,59 @@ function bringBack(a, b) {                               // a striped part: what
   else S.keep = joinSpans([...S.keep, [a, b]]);
   S.focusT = a; setStage('Back in your video.'); drawTl();
 }
+// ---- the template's own words and sounds: S.mine[template] = {words, sounds}: what you moved, changed or took out (reelfx/mine.py puts it on
+// the edit). A row of the last build: [from, to, name, what you can do, [from, to, name] as the template made it]
+const RSAY = { move:'Drag to move', label:'Drag to move', word:'A word of your captions', gone:'', hook:'Your hook title' };
+const myRows = (k) => ((S.tpl && S.mine[S.tpl.id]) || {})[k] || [];
+const sameRow = (e, o) => Math.abs(e.at - o[0]) < 0.12 && norm(e.was) === norm(o[2]);
+function rowsNow(k) {                                    // the row as it will be: the template's, with your changes
+  return ((S.rows && S.rows[k]) || []).map((r) => { const o = r[4]; if (!o) return { a:r[0], b:r[1], t:r[2], can:'' };
+    const e = myRows(k).find(x => sameRow(x, o)) || {}, a = e.t0 ?? o[0]; return { a, b:e.t1 ?? Math.max(a + o[1] - o[0], a + 0.05), t:e.text || o[2], can:r[3], o, gone:e.gone, id:k + o[0] + o[2] }; }).filter(r => !r.gone).sort((x, y) => x.a - y.a);
+}
+function setRow(k, o, change) {
+  const all = S.mine[S.tpl.id] || {}, old = (all[k] || []).find(e => sameRow(e, o));
+  S.mine = { ...S.mine, [S.tpl.id]:{ ...all, [k]:[...(all[k] || []).filter(e => e !== old), { ...(old || { at:o[0], was:o[2] }), ...change }] } };
+}
+function moveRow(k, r, a, b) {                           // a word takes the sounds that come with it along, so your changes to those stay on them
+  setRow(k, r.o, { t0:+a.toFixed(3), ...(k === 'words' ? { t1:+b.toFixed(3) } : {}) });
+  if (k === 'words') { const by = a - r.a, all = S.mine[S.tpl.id]; if (all.sounds) S.mine = { ...S.mine, [S.tpl.id]:{ ...all, sounds:all.sounds.map(e => Math.abs(e.at - r.a) < 0.35 ? { ...e, at:+(e.at + by).toFixed(3) } : e) } }; }
+}
+function placeRow(k, r, a, b) {                          // where it can land: not on a part that is cut out, and big words never on top of each other
+  let len = b - a; const c = cutsNow().find(x => a >= x[0] - 0.01 && a < x[1]); if (c) a = c[1] < dur() - 0.3 ? c[1] : Math.max(c[0] - len, 0);
+  if (k === 'words' && r.can === 'move') {
+    const free = rowsNow(k).filter(x => x.can === 'move' && x.id !== r.id).reduce((l, x) => lessSpan(l, x.a, x.b), [vidEnds()]).filter(s => s[1] - s[0] >= Math.min(len, 0.6) - 0.001);
+    if (!free.length) return null;
+    const far = (s) => Math.max(s[0] - a, a - (s[1] - Math.min(len, 0.6)), 0), s = free.sort((x, y) => far(x) - far(y))[0];
+    len = Math.min(len, s[1] - s[0]); a = Math.min(Math.max(a, s[0]), s[1] - len);
+  }
+  a = Math.min(a, dur() - 0.1); return [a, Math.min(a + len, dur())];
+}
+function sayLost() {                                     // after a trim a template can pick other words: say so when one you changed went with it
+  const l = S.rows ? myRows('words').filter(e => !e.gone && !(S.rows.words || []).some(r => r[4] && sameRow(e, r[4]))).map(e => e.text || e.was) : [], k = l.join(', ');
+  if (k && k !== S.lost) setStage(`${S.tpl.name} no longer uses ${k} in this cut.` + (S.undo.length ? ' Undo brings it back.' : ''), 0); S.lost = k;
+}
+function dropRow(k, r) {
+  if (!r || !['move', 'label', 'word', 'gone'].includes(r.can)) return; snap(); setRow(k, r.o, { gone:true }); S.rw = null; S.focusT = Math.max(r.a - 0.5, 0);
+  setStage(k === 'sounds' ? 'Sound taken out. Undo brings it back.' : r.can === 'word' ? 'Now a normal caption word. Undo brings it back.' : 'Word taken out. Undo brings it back.'); drawTl();
+}
+function resetRow(k) { snap(); const { [k]:_, ...rest } = S.mine[S.tpl.id]; S.mine = { ...S.mine, [S.tpl.id]:rest }; S.rw = null; setStage(`${S.tpl.name}'s own ${k} are back.`); drawTl(); }
+function renameRow(r) {                                  // double-click a word: type another one
+  if (!r || !['move', 'label', 'word', 'hook'].includes(r.can)) return; const el = document.querySelector('.rw.words.on') || $('rows'), box = document.createElement('input');
+  document.querySelectorAll('.rwedit').forEach(x => x.remove());
+  box.className = 'rwedit'; box.value = r.t; box.maxLength = 60; box.setAttribute('aria-label', 'Change this word'); box.style.top = el.offsetTop - 2 + 'px'; box.style.left = Math.max(Math.min(r.a / dur() * $('tl').clientWidth, $('tl').clientWidth - 140), 0) + 'px';
+  $('tl').appendChild(box); box.focus(); box.select(); let done = false;
+  const finish = async (save) => {
+    if (done) return; done = true; box.remove(); const w = box.value.replace(/\s+/g, ' ').trim(); if (!save || !w || w === r.t) return;
+    if (r.can === 'hook') { $('hook').value = w; S.focusT = 0; }
+    else if (r.can !== 'word') { snap(); setRow('words', r.o, { text:w }); S.focusT = r.a; }
+    else { const i = S.timed.reduce((m, x, j) => Math.abs(x.t0 - r.o[0]) < Math.abs(S.timed[m].t0 - r.o[0]) ? j : m, 0), s = document.querySelector(`#transcript span[data-i="${i}"]`);
+      if (!S.timed[i] || norm(S.timed[i].w) !== norm(r.o[2])) { setStage('Could not find that word in the transcript. Fix it in Edit & effects.'); return; }
+      await fixWord(s, i, S.timed[i].w, w); }
+    setStage('Changed. The preview updates with it.'); drawTl();
+  };
+  box.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
+  box.onblur = () => finish(true); ['mousedown', 'dblclick'].forEach(n => box.addEventListener(n, e => e.stopPropagation()));
+}
 const ROWS = [['words', 'Words', 2], ['moves', 'Moves', 2], ['sounds', 'Sounds', 1]];
 function drawRows(d) {                                   // what the template does, read from the finished edit -> how far down it goes
   let y = 40, out = '', names = '<span style="top:8px">Video</span>';
@@ -896,14 +954,15 @@ function drawRows(d) {                                   // what the template do
     + clipEnds().map((c, i) => `<i class="eh l" data-c="${i}" style="left:${pc(c.l)}" title="Drag to trim"></i><i class="eh r" data-c="${i}" style="left:${pc(c.r)}" title="Drag to trim"></i>`).join('');
   if (R) {
     for (const [k, nm, max] of ROWS) {
-      const xs = R[k] || []; if (!xs.length) continue;
+      const its = rowsNow(k), xs = its.map(r => [r.a, r.b, r.t]), back = myRows(k).length ? `<button class="rwback" title="Back to the template's own ${nm.toLowerCase()}" aria-label="Reset ${nm.toLowerCase()}" onclick="resetRow('${k}')">↺</button>` : ''; if (!xs.length && !back) continue;
       const lanes = [];
       out += xs.map(([a, b, t], i) => {
         let ln = 0; while (ln < max - 1 && (lanes[ln] ?? -1) > a + 0.02) ln++;
         const next = xs.slice(i + 1).find(x => x[0] > a + 0.01), z = max === 1 && next ? Math.min(b, next[0]) : b;
         lanes[ln] = Math.max(lanes[ln] ?? 0, z);
-        return `<div class="rw ${k}" data-t="${Math.min(a + 0.4, (a + z) / 2).toFixed(2)}" title="${esc(t)} · ${a.toFixed(1)}s" style="left:${pc(a)};width:max(${pc(z - a)},5px);top:${y + ln * 18}px">${esc(t)}</div>`; }).join('');
-      names += `<span style="top:${y}px">${nm}</span>`; y += Math.max(lanes.length, 1) * 18 + 4;
+        const r = its[i], can = r.can === 'move' || r.can === 'label', tip = r.can ? ` · ${[RSAY[r.can], k === 'words' ? 'double-click to change it' : '', r.can !== 'hook' ? 'Delete to take it out' : ''].filter(Boolean).join(', ')}` : '';
+        return `<div class="rw ${k} ${can ? 'can' : ''} ${r.can && S.rw === r.id ? 'on' : ''}" ${r.can ? `data-k="${k}" data-i="${i}"` : ''} data-t="${Math.min(a + 0.4, (a + z) / 2).toFixed(2)}" title="${esc(t)} · ${a.toFixed(1)}s${tip}" style="left:${pc(a)};width:max(${pc(z - a)},5px);top:${y + ln * 18}px">${can && k === 'words' ? '<i class="hl"></i>' : ''}${esc(t)}${r.can && r.can !== 'hook' ? '<span class="x" title="Take it out">✕</span>' : ''}${can && k === 'words' ? '<i class="hr"></i>' : ''}</div>`; }).join('');
+      names += `<span style="top:${y}px">${nm}${back}</span>`; y += Math.max(lanes.length, 1) * 18 + 4;
     }
   } else if (S.tpl && S.tpl.id !== 'custom') { out += `<div class="rwhint" style="top:${y}px">${esc(S.tpl.name)}'s words, moves and sounds show here when the preview is ready</div>`; y += 22; }
   $('rows').innerHTML = out; $('tlNames').innerHTML = names + `<span style="top:${y}px">Your effects</span>`;
@@ -934,10 +993,18 @@ function clearSel() { S.sel = null; drawTl(); }
   const tl = $('tl'); let down = null;
   const at = (e) => { const r = tl.getBoundingClientRect(); return Math.min(Math.max((e.clientX - r.left) / r.width, 0), 1) * dur(); };
   let ed = null;                                      // editing an effect block: {i, mode, t, t0, t1, moved}
+  let rd = null;                                       // moving one of the template's words or sounds
   const MIN = 0.3; let eh = null, hit = null;          // eh: dragging an end of a clip; hit: the striped part you pressed
   tl.addEventListener('mousedown', e => {
     if (!dur()) return;
-    const rw = e.target.closest('.rw'); if (rw) { goTo(+rw.dataset.t, true); return; }
+    const rw = e.target.closest('.rw');
+    if (rw) {
+      if (!rw.dataset.k) { S.rw = null; goTo(+rw.dataset.t, true); return; }
+      const k = rw.dataset.k, r = rowsNow(k)[+rw.dataset.i]; if (e.target.classList.contains('x')) { dropRow(k, r); return; }
+      rd = { k, r, t:at(e), at:+rw.dataset.t, mode:e.target.classList.contains('hl') ? 'l' : e.target.classList.contains('hr') ? 'r' : 'm', moved:false };
+      S.rw = r.id; S.act = null; S.sel = null; drawTl(); e.preventDefault(); if (document.activeElement) document.activeElement.blur(); return;
+    }
+    S.rw = null;
     const b = e.target.closest('.seg-b');
     if (b) {
       const i = +b.dataset.i;
@@ -960,6 +1027,14 @@ function clearSel() { S.sel = null; drawTl(); }
       if (left && eh.first) setEnds(t, eh.ends[1]); else if (!left && eh.last) setEnds(eh.ends[0], t); else S.drop = joinSpans([...S.drop, [x, y]]);
       eh.t = t; $('srcVid').currentTime = t; if ($('hfp').style.display === 'block') showVid('src'); drawTl(); $('selHint').textContent = (left ? 'Starts at ' : 'Ends at ') + t.toFixed(1) + 's'; return;
     }
+    if (rd) {
+      const { k, r, mode } = rd, dt = at(e) - rd.t; if (!rd.moved) { if (!['move', 'label'].includes(r.can) || Math.abs(dt) * tl.clientWidth / dur() < 4) return; rd.moved = true; snap(); }
+      const near = r.can === 'label' ? [] : rowsNow('words').filter(x => x.can === 'move' && x.id !== r.id), [lo, hi] = vidEnds(); let a = r.a, b = r.b;
+      if (mode === 'm') { a = Math.min(Math.max(r.a + dt, lo), hi - 0.1); b = a + r.b - r.a; }
+      if (mode === 'l') a = Math.min(Math.max(r.a + dt, lo, ...near.filter(x => x.b <= r.a + 0.01).map(x => x.b)), r.b - 0.5);
+      if (mode === 'r') b = Math.max(Math.min(r.b + dt, hi, ...near.filter(x => x.a >= r.b - 0.01).map(x => x.a)), r.a + 0.5);
+      S.mine = rd.was || (rd.was = S.mine); setRow(k, r.o, { t0:+a.toFixed(3), ...(k === 'words' ? { t1:+b.toFixed(3) } : {}) }); rd.to = [a, b]; drawTl(); $('selHint').textContent = `${r.t} at ${a.toFixed(1)}s`; return;
+    }
     if (ed) {
       const g = S.segs[ed.i], dt = at(e) - ed.t, d = dur(); if (Math.abs(dt) > 0.03 && !ed.moved) { ed.moved = true; snap(); }
       if (ed.mode === 'm') { const len = ed.t1 - ed.t0, a = Math.min(Math.max(ed.t0 + dt, 0), d - len); g.t0 = +a.toFixed(2); g.t1 = +(a + len).toFixed(2); }
@@ -971,9 +1046,15 @@ function clearSel() { S.sel = null; drawTl(); }
   });
   window.addEventListener('mouseup', e => {
     if (eh) { if (eh.moved) S.focusT = eh.left ? eh.t : Math.max(eh.t - 1, 0); eh = null; drawTl(); return; }
+    if (rd) {
+      const { k, r, moved, to, mode, was } = rd; rd = null; if (!moved) { goTo(r.can === 'move' || !r.o ? Math.min(r.a + 0.4, (r.a + r.b) / 2) : r.a + 0.05, true); drawTl(); return; }
+      S.mine = was; const p = to && (mode === 'm' ? placeRow(k, r, ...to) : to); if (!p) { S.undo.pop(); if (!S.undo.length) noUndo(); setStage('There is no room for it there.'); drawTl(); return; }
+      moveRow(k, r, ...p); S.focusT = Math.max(p[0] - 0.3, 0); setStage(`${r.t} now at ${p[0].toFixed(1)}s. The preview updates with it.`); drawTl(); return;
+    }
     if (ed) { if (!ed.moved) goTo(S.segs[ed.i].t0 + 0.05); else S.focusT = S.segs[ed.i].t0; ed = null; drawTl(); return; }
     if (down === null) return; const t = at(e);
     if (Math.abs(t - down) < dur() * 4 / tl.clientWidth) { S.sel = null; if (hit) bringBack(...hit); else goTo(t); } down = null; hit = null; drawTl(); });
+  tl.addEventListener('dblclick', e => { const w = e.target.closest('.rw.words[data-k]'); if (w) renameRow(rowsNow('words')[+w.dataset.i]); });
   // drag an effect card onto the timeline: it lands where you release (or fills the selected part if released inside it)
   const mark = $('dropMark'); let fx = null, ghost = null, swallow = false;
   const overTl = (e) => { const r = tl.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top - 14 && e.clientY <= r.bottom + 14; };
@@ -1013,6 +1094,7 @@ function clearSel() { S.sel = null; drawTl(); }
   window.addEventListener('keydown', e => {
     if (!S.project || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) || [...document.querySelectorAll('.modal')].some(m => m.offsetHeight)) return;
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+    if (S.rw && ['Delete', 'Backspace', 'Escape'].includes(e.key)) { e.preventDefault(); const k = ['words', 'sounds'].find(x => rowsNow(x).some(r => r.id === S.rw)); if (e.key !== 'Escape' && k) dropRow(k, rowsNow(k).find(r => r.id === S.rw)); else { S.rw = null; drawTl(); } return; }
     if (S.act == null && S.sel && S.sel[1] - S.sel[0] > 0.1 && (e.key === 'Delete' || e.key === 'Backspace')) { e.preventDefault(); cutOut(...S.sel); }
     if (e.key === 'Escape' && S.sel) clearSel();
   });
@@ -1041,19 +1123,21 @@ function editWord(s) {
   const finish = async (save) => {
     if (done) return; done = true;
     const w = inp.value.replace(/\s+/g, ' ').trim(); s.textContent = old;
-    if (!save || !w || w === old) return;
-    try {
-      await api('/api/word', { id:S.project.id, i:+s.dataset.i, w });
-      s.textContent = w; s.classList.add('fixed');
-      const o = norm(old), n = norm(w);
-      if (o && S.words.includes(o)) S.words = [...new Set(S.words.map(x => x === o ? n : x))];
-      if (S.timed[+s.dataset.i]) S.timed[+s.dataset.i].w = w;      // (S.full is the same list after a whole-video analysis)
-      S.fixRev = (S.fixRev || 0) + 1; renderChips(); setStage('Word fixed. The preview updates with it.', 0);
-    } catch (e) { $('leftErr').textContent = e.message; }
+    if (save && w && w !== old) fixWord(s, +s.dataset.i, old, w);
   };
   inp.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
   inp.onblur = () => finish(true);
   inp.onclick = inp.ondblclick = (e) => e.stopPropagation();
+}
+async function fixWord(s, i, old, w) {
+  try {
+    await api('/api/word', { id:S.project.id, i:i, w });
+    if (s) { s.textContent = w; s.classList.add('fixed'); }
+    const o = norm(old), n = norm(w);
+    if (o && S.words.includes(o)) S.words = [...new Set(S.words.map(x => x === o ? n : x))];
+    if (S.timed[i]) S.timed[i].w = w;      // (S.full is the same list after a whole-video analysis)
+    S.fixRev = (S.fixRev || 0) + 1; renderChips(); setStage('Word fixed. The preview updates with it.', 0);
+  } catch (e) { $('leftErr').textContent = e.message; }
 }
 $('chipIn').onkeydown = (e) => { if (e.key === 'Enter' && e.target.value.trim()) { toggleWord(e.target.value); e.target.value = ''; } };
 
@@ -1092,7 +1176,7 @@ function dropLive() {                                    // a preview still bein
 }
 function closeVideo() {
   dropLive(); noUndo(); showVid('src'); $('srcVid').pause(); $('srcVid').removeAttribute('src'); $('srcVid').load();
-  Object.assign(S, { project:null, tpl:null, rows:null, rowsOf:null, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, drop:[], keep:[], timed:[], pics:[], cards:[], fmtPick:null, best:[], full:[], allWords:[], cur:null });
+  Object.assign(S, { project:null, tpl:null, rows:null, rowsOf:null, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, rw:null, mine:{}, drop:[], keep:[], timed:[], pics:[], cards:[], fmtPick:null, best:[], full:[], allWords:[], cur:null });
   ['hook', 'card', 'start', 'end'].forEach(k => $(k).value = ''); document.querySelectorAll('.tcard').forEach(c => c.classList.remove('sel'));
   $('player').style.display = 'none'; $('empty').style.display = ''; $('trBox').style.display = 'none'; $('projName').textContent = 'New project'; $('meta').textContent = '';
   ['addBtn', 'clipsBtn', 'newBtn', 'dl'].forEach(k => $(k).style.display = 'none');
@@ -1142,6 +1226,12 @@ function moveSegs(segs, list, at, oldDur, newDur) {      // your effects at thei
 function moveSpans(l, list, at) {                         // the same for what you cut out: each clip takes its own along
   return joinSpans(l.flatMap(([a, b]) => list.flatMap((x, i) => x.was && Math.min(b, x.was[1]) - Math.max(a, x.was[0]) > 0.02 ? [[+(Math.max(a, x.was[0]) - x.was[0] + at[i].start).toFixed(2), +(Math.min(b, x.was[1]) - x.was[0] + at[i].start).toFixed(2)]] : [])));
 }
+function moveMine(all, list, at, oldDur, newDur) {        // and for the words and sounds you changed
+  const go = (a, b) => moveSegs([{ t0:Math.max(a, 0.06), t1:Math.max(b, a + 0.2) }], list, at, oldDur, newDur)[0];
+  return Object.fromEntries(Object.entries(all).map(([t, m]) => [t, Object.fromEntries(Object.entries(m).map(([k, l]) => [k, l.flatMap(e => {
+    const x = go(e.at, e.at + 0.2), y = e.t0 != null && go(e.t0, e.t1 ?? e.t0 + 0.2); if (!x || y === undefined) return [];
+    return [{ ...e, at:e.at < 0.06 ? +(x.t0 - 0.06 + e.at).toFixed(3) : x.t0, ...(y ? { t0:y.t0, ...(e.t1 != null ? { t1:y.t1 } : {}) } : {}) }]; })]))]));
+}
 async function remake(list, crossfade) {
   if (working()) return; const was = S.project.id, oldDur = dur(), heard = S.analyzed;
   try {
@@ -1149,9 +1239,9 @@ async function remake(list, crossfade) {
     const { job } = await api('/api/merge', { parts:list, crossfade, keep:was });
     watch(job, (meta) => {
       if (!S.project || S.project.id !== was) return;
-      const { segs, words, cards, fmtPick, history } = S, moved = moveSegs(segs, list, meta.clips, oldDur, meta.duration), lost = segs.length - moved.length, drop = moveSpans(S.drop, list, meta.clips), keep = moveSpans(S.keep, list, meta.clips);
+      const { segs, words, cards, fmtPick, history } = S, moved = moveSegs(segs, list, meta.clips, oldDur, meta.duration), lost = segs.length - moved.length, mine = moveMine(S.mine, list, meta.clips, oldDur, meta.duration), drop = moveSpans(S.drop, list, meta.clips), keep = moveSpans(S.keep, list, meta.clips);
       loadProject(meta, list.length > 1 ? `${list.length} clips` : list[0].name);
-      Object.assign(S, { segs:moved, drop, keep, words, cards, fmtPick, history, pics:meta.images || [] }); renderSegs(); renderChips(); renderPics(); drawTl();
+      Object.assign(S, { segs:moved, mine, drop, keep, words, cards, fmtPick, history, pics:meta.images || [] }); renderSegs(); renderChips(); renderPics(); drawTl();
       const note = `${list.length === 1 ? 'One clip' : list.length + ' clips'} in your video. Your edit is still there` + (lost ? `, but ${lost} effect${lost > 1 ? 's were' : ' was'} on a part you removed.` : '.');
       setStage(note, 0); if (heard && !S.analyzing) S.analyzing = analyzeP().then(() => setStage(note, 0)).catch(() => {});      // hear the new clip too
     });
@@ -1252,7 +1342,7 @@ async function upload(file) {
 function loadProject(j, name) {
   {
     dropLive(); noUndo(); ['addBtn', 'newBtn'].forEach(k => $(k).style.display = ''); const np = (j.parts || []).length; $('clipsBtn').style.display = np > 1 ? '' : 'none'; $('clipsBtn').textContent = `Clips · ${np}`;
-    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, drop:[], keep:[], timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
+    Object.assign(S, { rows:null, rowsOf:null, project:j, analyzed:false, analyzing:null, history:[], words:[], segs:[], sel:null, act:null, rw:null, mine:{}, drop:[], keep:[], timed:[], pics:[], cards:[], fmtPick:null }); renderPics();
     $('empty').style.display = 'none'; $('player').style.display = ''; $('vtabs').style.display = ''; $('vtPv').style.display = 'none'; $('vtOut').style.display = 'none'; showVid('src');
     $('srcVid').src = j.url; $('pvStrip').innerHTML = ''; setTimeout(fitFrame, 30); $('projName').textContent = name; $('meta').textContent = `${j.w}×${j.h} · ${j.duration.toFixed(1)}s`;
     $('trBox').style.display = 'none'; renderSegs(); renderChips(); setTimeout(drawTl, 30);
@@ -1343,7 +1433,7 @@ async function exportShorts() {
   if (S.liveJob && S.liveJob !== true) { try { await api(`/api/job/${S.liveJob}/cancel`, {}); } catch (e) {} }
   const todo = ks.map(k => S.best[k]), pid = S.project.id;  // these clips of this video with these settings, whatever is opened meanwhile
   const asks = todo.map((c, i) => ({ ...exportBody(), start:c.start, end:c.end, clip:ks[i] + 1, words:clipWords(c), segments:clipSegs(c),
-    ...(auto ? { template:c.template, hook:null, card:null, palette:null } : {}) }));
+    ...(auto ? { mine:S.mine[c.template] || null, template:c.template, hook:null, card:null, palette:null } : {}) }));
   S.batch = true; S.stopAll = false; let ok = 0;
   todo.forEach(c => Object.assign(c, { status:'Waiting…', video:null })); renderBest();
   for (const [i, c] of todo.entries()) {
@@ -1397,7 +1487,7 @@ async function analyze(done) {
   } catch (e) { $('leftErr').textContent = e.message; if (done) done(e); }
 }
 // ---- AI mode: your prompt -> the AI fills in the editor (template, words, settings, effects on the timeline)
-S.mode = localStorage.getItem('reelfx-mode') || 'ai'; S.history = []; S.drop = []; S.keep = []; S.undo = [];
+S.mode = localStorage.getItem('reelfx-mode') || 'ai'; S.history = []; S.drop = []; S.keep = []; S.undo = []; S.mine = {};
 function setMode(m) {
   S.mode = m; document.body.dataset.mode = m; localStorage.setItem('reelfx-mode', m);
   document.querySelectorAll('#modeSeg button').forEach(b => b.classList.toggle('on', b.dataset.m === m));
@@ -1458,7 +1548,7 @@ function exportBody() {
   return { id:S.project.id, template:S.tpl.id, format:S.format, lang:$('lang').value, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
     hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null, music:$('music').value || null, cards:S.cards, images:S.pics.map(p => p.name),
-    captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), ...(S.drop.length ? { drop:S.drop } : {}), ...(S.keep.length ? { keep:S.keep } : {}), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
+    captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), ...(S.drop.length ? { drop:S.drop } : {}), ...(S.keep.length ? { keep:S.keep } : {}), ...(myRows('words').length || myRows('sounds').length ? { mine:S.mine[S.tpl.id] } : {}), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
 }
 // ---- your pictures (Gallery: behind you, Room: on the tiles): kept in this project
 function renderPics() {

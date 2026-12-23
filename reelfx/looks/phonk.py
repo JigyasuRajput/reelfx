@@ -16,7 +16,7 @@ from one to the next, or jumps when cut is true; empty = follow the speaker),
 "end" (at = moment replayed, output s; speed; hold = freeze after this many source
 seconds, null = keep moving; zoom, x, y, dur, text, emoji, text_y), "handle". Delete it or pass --replan to regenerate."""
 import html, json, os, re, subprocess
-from .. import project, sfx as SFX, brain
+from .. import mine, project, sfx as SFX, brain
 from ..util import log, run, probe
 from .common import clean, groups, score, STOP
 
@@ -287,7 +287,7 @@ def build(r, replan=False, captions=True, words=None, hook=None, punch=None, mus
             json.dump(P, fh, indent=1, ensure_ascii=False)
     with open(ff, 'w') as fh:                              # only now: a build stopped before this makes the new plan next time
         fh.write(this)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     E = P['end']
     total = M + E['dur']
     k, port = min(W, H) / 1080, H > W * 1.5

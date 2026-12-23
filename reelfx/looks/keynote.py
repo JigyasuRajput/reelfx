@@ -23,7 +23,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_keynote.json
   captions true/false"""
 import html, json, math, os, re
 from ..safezone import cap_box, safe_top
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups, STOP
 from . import papercut
@@ -194,7 +194,7 @@ def build(r, replan=False, captions=True, words=None, palette=None, name=None, t
     pf = f'{b}/plan_keynote.json'
     if replan or words or palette or name or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, H, palette or 'ember', words, rolls, name, title), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     pal = PALETTES.get(P.get('palette'), PALETTES['ember'])
     rgb = ','.join(str(int(pal['accent'][i:i + 2], 16)) for i in (1, 3, 5))
     port = H > W; k = W / 1080 if port else H / 1080

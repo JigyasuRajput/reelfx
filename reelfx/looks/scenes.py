@@ -9,7 +9,7 @@ locally with FLUX when you pass `--prompt` (FLUX is never downloaded unless you 
 Plan (editable): <work>/build/plan_scenes.json - "scenes" (t0, t1, kind set/paper, img), "ribbons" (times),
 "hud" (t0, t1, stat), "arc" (t0, words), "paper_text" per paper scene."""
 import html, json, os, re, shutil
-from .. import project, sfx as SFX, brain, grade
+from .. import mine, project, sfx as SFX, brain, grade
 from ..util import log
 from .common import clean, groups
 
@@ -111,7 +111,7 @@ def build(r, replan=False, captions=True, words=None, bgs=None, prompts=None):
     pf = f'{b}/plan_scenes.json'
     if replan or words or not os.path.exists(pf):
         json.dump(plan(tl, dur, len(imgs), words, broll(f'{A}/cutout.webm', W, H, dur)), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     k = min(W, H) / 1080
     snd = SFX.write_all(A)
     subj = grade.payload('cinematic', grade.measure(f'{A}/cam.mp4'), subject=True)[1]

@@ -69,6 +69,8 @@ They are loud: 2 to 3 seconds on a hook or a strong word works best (20 seconds 
 
 **The timeline** shows the whole edit: your video with the cut parts striped, then the template's words, moves and sounds, then your own effects. Click anything to jump there.
 
+**Change the template's own words and sounds:** drag a word or a sound to another moment, drag a word's ends to keep it up longer or shorter, double-click a word to type another one, and press Delete (or ✕) to take one out. A word takes its sound and its camera move along. Words lit up in the captions stay where you say them: you can fix their spelling or make them normal again. ↺ next to **Words** or **Sounds** puts the template's own back. Each template remembers its own changes, and the export has them too.
+
 **Caption language:** Hindi speech is written as Hinglish (*aaj main aapko bataunga*), English stays English. To change it, open **Edit & effects** and pick English (Hindi is translated), Hinglish or Hindi (आज मैं). Your choice is kept for your next videos, and a word you corrected stays with its language. In the terminal: `--lang auto`, `en`, `hinglish` or `hi`.
 
 **Trim by hand:** drag the white ends of a clip on the timeline. To take a part out, select it and press **Cut this out** (or Delete). Click a striped part to bring it back, also a pause the template cut. **Undo** is Cmd/Ctrl + Z. Your file is never changed. In the terminal: `--drop "3.2-4.5"` and `--keep "6-7.5"`, in seconds of the video.

@@ -16,7 +16,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_hype.json
   captions  true/false"""
 import html, json, os
 from ..safezone import cap_box, safe_top
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups
 from . import papercut
@@ -176,7 +176,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
     pf = f'{b}/plan_hype.json'
     if replan or words or palette or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, H, palette or 'red', words, rolls), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     pal = PALETTES.get(P.get('palette'), PALETTES['red'])
     port = H > W; k = W / 1080 if port else H / 1080
     snd = papercut.library_sounds(A, SFX.write_all(A), SOUNDS, 'hype')
