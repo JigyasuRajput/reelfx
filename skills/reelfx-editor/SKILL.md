@@ -54,6 +54,8 @@ The plan is a draft, not an order. Delete cues that fight the tone and add ones 
 
 **VFX** (overlays from the library; screen-blend on black, or alpha .webm)
 - Reveal or idea: light-leak flash. Speed: speed lines. AI or tech: HUD / glitch. Money: falling bills / coins.
+- Built in, on any template, nothing to download: `glitch` (0.6-1.8 s, with its sound), `flash` (0.5 s), `confetti` (3 s), and titles with style `glitch`.
+  A glitch hook = a glitch title of 2-6 words from 0 to 2.5 s + `glitch` from 0 to 1.5 s, plus `shake` over it when it should be crazy.
 - Fire or burn: embers / flame. Big shock: small explosion or shockwave. Win: confetti. Memory: film burn.
 - At most one overlay every ~4 s, 1-2 s long, never over the face for long.
 - Shaders (custom template: `outline`, `halftone`, `thermal`, `silver`, `paper`, `galaxy`): a 2-3 s hit on the hook or one strong word, at least 6 s apart, two or

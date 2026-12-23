@@ -14,8 +14,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 TEXT = ['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'boxed', 'highlight', 'pop', 'bounce']
 GLOW = ['focus', 'bgcolor']
 SHADE = ['outline', 'halftone', 'thermal', 'silver', 'paper', 'galaxy']
-OVER = ['light leak', 'confetti', 'glitch', 'speed lines']
-MOTION = ['zoom', 'shake', 'bw']
+OVER = ['light leak', 'speed lines']
+MOTION = ['glitch', 'flash', 'confetti', 'zoom', 'shake', 'bw']
 
 
 def _dur(v):
