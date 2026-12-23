@@ -4,7 +4,7 @@ punch-in zooms with a small shake on emphasis words, and synthesised SFX on the 
 Plan (editable): <work>/build/plan_clean.json — change any beat's "word", drop or move a "punches" time,
 fix caption text, then re-run with the same arguments; delete it (or pass --replan) to regenerate."""
 import html, json, os, statistics
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..prep import alpha_at
 from ..util import theme as get_theme, log
 from .common import STOP, clean, score, groups, caption_markup, caption_css, head_box
@@ -54,7 +54,7 @@ def build(r, theme='yellow', replan=False, captions=True):
     pf = f'{r["build"]}/plan_clean.json'
     if replan or not os.path.exists(pf):
         json.dump(plan(tl, W, H, dur), open(pf, 'w'), indent=1)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     th = get_theme(theme)
     snd = SFX.write_all(r['assets'])
 

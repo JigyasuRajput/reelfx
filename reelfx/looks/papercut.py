@@ -24,7 +24,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_papercut.json
 Edit it, then re-run without --replan. Delete it (or --replan) to regenerate."""
 import html, json, math, os, random, subprocess
 from ..safezone import safe_top
-from .. import project, sfx as SFX, brain
+from .. import mine, project, sfx as SFX, brain
 from ..util import log
 from .common import clean, groups, letters, score, STOP
 
@@ -374,7 +374,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
     rolls = json.load(open(rf))
     if replan or words or palette or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, H, palette or 'kraft', words, rolls), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     pal = PALETTES.get(P.get('palette'), PALETTES['kraft'])
     L = layout(W, H); k = L['k']; C = L['card']
     snd = library_sounds(A, SFX.write_all(A))

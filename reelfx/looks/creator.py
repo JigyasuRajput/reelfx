@@ -11,7 +11,7 @@ Plan (editable): <work>/build/plan_creator.json - "hook", "blocks" (t0, t1, word
 "keys" (yellow words). Delete it or pass --replan to regenerate."""
 import html, json, os, re
 from ..safezone import cap_box
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups, letters, score, STOP
 
@@ -88,7 +88,7 @@ def build(r, replan=False, captions=True, words=None, hook=None):
     pf = f'{b}/plan_creator.json'
     if replan or words or hook or not os.path.exists(pf):
         json.dump(plan(tl, dur, words, hook), open(pf, 'w'), indent=1)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     k = min(W, H) / 1080
     wide = W > H
     snd = SFX.write_all(A)

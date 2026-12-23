@@ -8,7 +8,7 @@ did doing have has had having would could there here up down out off over under 
 gonna wanna kind sort really actually basically literally get got go going im youre thats dont its
 ive ill id youve youll weve theyre theres heres whats lets cant wont isnt arent wasnt didnt doesnt been also
 think thinking know mean say said thing things make way well right lot also even still want need much many
-hai hain ho hoga hogi hoti hota hu hun hoon tha thi ka ki ke ko mein se ne pe aur ya toh bhi hi na nahi nahin mat ye yeh yah wo woh voh
+main hai hain ho hoga hogi hoti hota hu hun hoon tha thi ka ki ke ko mein se ne pe aur ya toh bhi hi na nahi nahin mat ye yeh yah wo woh voh
 kya kyun kyu kaise kab kaun kuch koi sab jo jab tab agar phir fir ab abhi bas bahut bohot apna apne apni mera mere meri tera tere teri
 tum tumhe tumhare tumhara aap aapko apko aapka aapke hum humne maine mujhe tumne unka uska uske uski iska iske iski isko usko isse usse
 kar karo karke karna karte karta karti kare karenge raha rahe rahi gaya gaye gayi wala wale wali haan bhai matlab liye sirf
