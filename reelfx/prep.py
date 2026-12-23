@@ -111,15 +111,16 @@ def transcribe(src, b):
     lang = LANG['want']
     if lang == 'auto':
         f = os.path.join(d, h + '.lang')
-        if not os.path.exists(f) and not no_runtime():
-            open(f, 'w').write(spoken(wav, b))
-        lang = open(f).read().strip() if os.path.exists(f) else 'en'
-    have = have and was['lang'] == lang
-    write_lang(b, lang)
-    if not have:
+        lang = open(f).read().strip() if os.path.exists(f) else ''
+        if not lang and not no_runtime():
+            lang = spoken(wav, b)
+            open(f, 'w').write(lang)
+        lang = lang or 'en'
+    if not (have and was['lang'] == lang):                 # (write_lang comes after the words: stopped halfway, the old ones keep their language)
         cache = os.path.join(d, h + ('' if lang == 'en' else f'_{lang}') + '.json')
         if os.path.exists(cache):
             shutil.copy(cache, out)
+            write_lang(b, lang)
             log('transcript reused from cache')
             return json.load(open(out))
         if no_runtime():
@@ -136,6 +137,7 @@ def transcribe(src, b):
         json.dump(words, open(out, 'w'), indent=0)
         os.makedirs(os.path.dirname(cache), exist_ok=True)
         shutil.copy(out, cache)
+    write_lang(b, lang)
     return json.load(open(out))
 
 
