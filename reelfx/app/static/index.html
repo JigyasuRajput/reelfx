@@ -766,7 +766,7 @@ async function liveTick() {
       if (!S.project || S.project.id !== JSON.parse(sig).id) { if (S.liveDrop === job) S.liveDrop = null; break; }      // another video is open now
       busy(false);
       if (j.status === 'done') {
-        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false); setTimeout(sayLost, 0);
+        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false); setTimeout(() => { sayLost(); const s = skipNote(j.result.skipped); if (s) setStage(s, 0); }, 0);
         if (newTpl && S.focusT == null) S.focusT = 0.6;          // a new template: play it from the start
         if (first || S.liveShow || S.focusT != null) {
           showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0);
@@ -920,6 +920,8 @@ function placeRow(k, r, a, b) {                          // where it can land: n
   }
   a = Math.min(a, dur() - 0.1); return [a, Math.min(a + len, dur())];
 }
+// overlays the build left out, because the library has none: they are on your timeline, but not in the video
+const skipNote = (names) => names && names.length ? `⚠ Not in the video: ${names.join(', ')} (no such overlay in your library). To download one: ${names.map(n => `reelfx assets fetch "${n}" --kind vfx`).join('; ')}` : '';
 function sayLost() {                                     // after a trim a template can pick other words: say so when one you changed went with it
   const l = S.rows ? myRows('words').filter(e => !e.gone && !(S.rows.words || []).some(r => r[4] && sameRow(e, r[4]))).map(e => e.text || e.was) : [], k = l.join(', ');
   if (k && k !== S.lost) setStage(`${S.tpl.name} no longer uses ${k} in this cut.` + (S.undo.length ? ' Undo brings it back.' : ''), 0); S.lost = k;
@@ -1434,14 +1436,14 @@ async function exportShorts() {
   const todo = ks.map(k => S.best[k]), pid = S.project.id;  // these clips of this video with these settings, whatever is opened meanwhile
   const asks = todo.map((c, i) => ({ ...exportBody(), start:c.start, end:c.end, clip:ks[i] + 1, words:clipWords(c), segments:clipSegs(c),
     ...(auto ? { mine:S.mine[c.template] || null, template:c.template, hook:null, card:null, palette:null } : {}) }));
-  S.batch = true; S.stopAll = false; let ok = 0;
+  S.batch = true; S.stopAll = false; let ok = 0; const skipped = new Set();
   todo.forEach(c => Object.assign(c, { status:'Waiting…', video:null })); renderBest();
   for (const [i, c] of todo.entries()) {
     c.status = 'Rendering…'; renderBest();
     try {
       const { job } = await api('/api/render', asks[i]);
       const res = await watchP(job, `Short ${i + 1} of ${todo.length} · `);
-      Object.assign(c, S.made[madeKey(pid, c)] = { status:'done', video:res.video }); ok++;
+      Object.assign(c, S.made[madeKey(pid, c)] = { status:'done', video:res.video }); ok++; (res.skipped || []).forEach(n => skipped.add(n));
     } catch (e) {
       Object.assign(c, { status:'error', err:e.message });
       if (S.stopAll || /cancel/i.test(e.message)) { todo.slice(i + 1).forEach(x => x.status = ''); break; }
@@ -1449,7 +1451,7 @@ async function exportShorts() {
     renderBest();
   }
   S.batch = false; renderBest();
-  setStage(`${ok} of ${todo.length} short${todo.length > 1 ? 's' : ''} ready. Watch or download each one under Best clips.`, ok ? 100 : 0);
+  setStage(`${ok} of ${todo.length} short${todo.length > 1 ? 's' : ''} ready. Watch or download each one under Best clips. ${skipNote([...skipped])}`.trim(), ok ? 100 : 0);
   const first = S.best.findIndex(c => c.status === 'done'); if (first >= 0) watchShort(first);
 }
 async function cancelJob() { S.stopAll = true; if (S.job) await api(`/api/job/${S.job}/cancel`, {}); }
@@ -1604,7 +1606,7 @@ async function exportVideo() {
       $('outVid').src = res.video + '?t=' + Date.now(); $('dl').href = res.video; $('vtabs').style.display = ''; $('vtOut').style.display = ''; showVid('out');
       $('snapBox').style.display = (res.snapshots || []).length ? '' : 'none';
       $('snaps').innerHTML = (res.snapshots || []).map(s => `<img src="${s}">`).join('');
-      setStage('Done. Your edit is ready.', 100);
+      setStage(['Done. Your edit is ready.', skipNote(res.skipped)].filter(Boolean).join(' '), 100);
     });
   } catch (e) { setStage('⚠ ' + e.message, 0); }
 }

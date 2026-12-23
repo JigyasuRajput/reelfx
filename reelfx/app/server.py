@@ -183,7 +183,10 @@ def _run(j, args, log, after, env):
     elif p.returncode == 0:
         try:
             if after:
-                j['result'] = after()                      # before 'done': the page reads the result as soon as it sees that
+                res = after()
+                if isinstance(res, dict) and skipped(log):
+                    res['skipped'] = skipped(log)
+                j['result'] = res                          # before 'done': the page reads the result as soon as it sees that
             j.update(status='done', progress=100, stage='Done')
         except Exception as e:
             j.update(status='error', error=str(e))
@@ -191,6 +194,24 @@ def _run(j, args, log, after, env):
         tail = open(log, errors='ignore').read()[-1500:]
         err = next((l for l in reversed(tail.splitlines()) if 'reelfx:' in l or 'Error' in l), tail.splitlines()[-1] if tail else 'failed')
         j.update(status='error', error=err[-300:])
+
+
+def skipped(log):
+    """The overlays a finished build left out because the library has none (over.from_library logs them): ['glitch', ...]."""
+    with open(log, encoding='utf-8', errors='ignore') as f:
+        return list(dict.fromkeys(re.findall(r"effects: no overlay for (?:'|\")(.+?)(?:'|\") in the library", f.read())))
+
+
+def ffprobe_broken():
+    """Why ffprobe cannot run at all (missing, or it stops at once, like after a Homebrew update of a library it needs), or None."""
+    try:
+        r = subprocess.run(['ffprobe', '-version'], capture_output=True, text=True, errors='replace')
+    except OSError:
+        return 'ffmpeg is not installed, or reelfx cannot find it. Install it, then try again.'
+    if r.returncode:
+        return 'ffmpeg does not start on this computer, so no video can be read. ' + (
+            'Run: brew upgrade ffmpeg (or brew reinstall ffmpeg), then try again.' if sys.platform == 'darwin' else 'Reinstall ffmpeg, then try again.')
+    return None
 
 
 def update(j, log):
@@ -508,13 +529,14 @@ class H(BaseHTTPRequestHandler):
                         if not chunk:
                             break
                         f.write(chunk); left -= len(chunk)
-                info = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration',
-                                       '-of', 'json', os.path.join(d, name)], capture_output=True, text=True).stdout
                 try:
+                    info = subprocess.run(['ffprobe', '-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height:format=duration',
+                                           '-of', 'json', os.path.join(d, name)], capture_output=True, text=True).stdout
                     pj = json.loads(info); w, h = pj['streams'][0]['width'], pj['streams'][0]['height']; dur = float(pj['format']['duration'])
                 except Exception:
                     shutil.rmtree(d, ignore_errors=True)
-                    return self.send_json({'error': 'That file is not a video ffmpeg can read.'}, 400)
+                    why = ffprobe_broken()                 # not the file's fault
+                    return self.send_json({'error': why or 'That file is not a video ffmpeg can read.'}, 500 if why else 400)
                 meta = dict(id=pid, file=name, w=w, h=h, duration=dur, created=time.time())
                 json.dump(meta, open(os.path.join(d, 'project.json'), 'w'))
                 return self.send_json(dict(meta, url=f'/files/{pid}/{name}'))

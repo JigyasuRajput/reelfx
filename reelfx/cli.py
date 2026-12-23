@@ -196,6 +196,7 @@ def main(argv=None):
     hl = sub.add_parser('halo', help='no subtitles: every word becomes part of the shot, huge behind you, curved round your head, swept across your chest, flying past the camera'); common(hl)
     hl.add_argument('--words', help='key words to stand behind you, comma-separated (default: picked from the talk)')
     hl.add_argument('--accent', choices=['ember', 'volt', 'ice', 'rose'], help='the one colour next to white (default ember)')
+    hl.add_argument('--no-captions', action='store_true', help='accepted like every other look; halo never has subtitles, so it changes nothing')
 
     sp = sub.add_parser('spiral', help='your own room stays; you flicker in like a hologram, 3D words land behind your head with a flash, glowing 3D spiral lines wind round them (in front of and behind you)'); common(sp)
     sp.add_argument('--words', help='hero words for the 3D titles, comma-separated (default: picked by the editor brain)')
