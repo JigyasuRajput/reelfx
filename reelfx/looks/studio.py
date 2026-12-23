@@ -15,7 +15,7 @@ Plan (editable): <work>/build/plan_studio.json - "elements" (type, t0, t1, text,
 Delete it or pass --replan to regenerate."""
 import html, json, os, re
 from ..safezone import cap_box, safe_top
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups, letters, STOP
 from .. import brain
@@ -199,7 +199,7 @@ def build(r, replan=False, captions=True, words=None, card=None, grid=False):
     pf = f'{b}/plan_{"grid" if grid else "studio"}.json'
     if replan or words or card or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, words, card, grid), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     k = min(W, H) / 1080
     port = H > W
     from .papercut import library_sounds, cue

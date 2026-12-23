@@ -766,12 +766,12 @@ class H(BaseHTTPRequestHandler):
                     args += ['--cards', json.dumps(cards, ensure_ascii=False)]
                 from .. import project
                 what = [inp, os.path.getmtime(inp)] + [o.get(x) for x in ('start', 'end', 'format', 'words', 'hook', 'card', 'palette', 'smart')] + [pics, cards] + [o[x] for x in ('drop', 'keep') if o.get(x)]
-                from .. import over, rows
+                from .. import mine as own_changes, over, rows
                 off = float(o.get('start') or 0)               # your effects on top of a template (Captions & Effects has its own way)
                 mine = [] if t['id'] == 'custom' else [dict(sg, t0=max(float(sg['t0']) - off, 0), t1=max(float(sg['t1']) - off, 0))
                                                        for sg in o.get('segments') or [] if sg.get('type') in over.TOP]
                 def before():
-                    project.made_from(work, what); over.save(work, mine)
+                    project.made_from(work, what); over.save(work, mine); own_changes.save(work, o.get('mine') if t['id'] != 'custom' else None, off)
                 def timeline():                                # what the app's timeline shows: nothing is worth failing the edit for
                     try:
                         r, end = rows.read(work, off, meta['duration']), float(o.get('end') or meta['duration'])

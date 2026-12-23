@@ -13,7 +13,7 @@ Plan (editable): <work>/build/plan_float.json - "scenes" (t, look), "heroes" (t0
 x/y are fractions of the frame size, ry/rx/rz degrees, s scale. Move the frame anywhere by editing a pose.
 Delete it or pass --replan to regenerate."""
 import html, json, os, subprocess
-from .. import project, sfx as SFX, brain
+from .. import mine, project, sfx as SFX, brain
 from ..util import log
 from .common import clean, groups
 from ..safezone import cap_box
@@ -93,6 +93,7 @@ def build(r, replan=False, captions=True, words=None):
         except Exception:
             pass
         json.dump(P, open(pf, 'w'), indent=1, ensure_ascii=False)
+    P = mine.words(P, work)
     k = min(W, H) / 1080
     from .papercut import library_sounds, cue
     lib = library_sounds(A, SFX.write_all(A), SOUNDS, 'float')

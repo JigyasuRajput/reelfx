@@ -25,7 +25,7 @@ Plan (editable, OUTPUT seconds): <work>/build/plan_glass.json
   captions true/false"""
 import html, json, math, os, random, re, subprocess
 from ..safezone import safe_top
-from .. import project, sfx as SFX
+from .. import mine, project, sfx as SFX
 from ..util import log
 from .common import clean, groups
 from . import papercut
@@ -137,7 +137,7 @@ def build(r, replan=False, captions=True, words=None, palette=None):
     pf = f'{b}/plan_glass.json'
     if replan or words or palette or not os.path.exists(pf):
         json.dump(plan(tl, dur, trk, W, H, palette or 'aurora', words, rolls), open(pf, 'w'), indent=1, ensure_ascii=False)
-    P = json.load(open(pf))
+    P = mine.words(json.load(open(pf)), work)
     pal = PALETTES.get(P.get('palette'), PALETTES['aurora'])
     L = layout(W, H); k = L['k']; Pn, Sb = L['pane'], L['slab']
     snd = papercut.library_sounds(A, SFX.write_all(A), SOUNDS, 'glass')
