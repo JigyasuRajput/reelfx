@@ -743,6 +743,8 @@ function fitPlayer() {
 }
 window.addEventListener('resize', () => { if ($('hfp').style.display === 'block') fitPlayer(); });
 function liveLabel(t, busy) { $('vtPvL').textContent = t; $('vtPv').classList.toggle('busy', !!busy); $('vtabs').style.display = ''; $('vtPv').style.display = ''; }
+// a warning from the live preview: it goes away when the next build starts, so it never looks like that one's
+function liveWarn(t) { S.liveSaid = t; setStage(t, 0); }
 async function liveTick() {
   if (!S.project || !S.tpl || S.job || S.liveJob) return;
   if (!S.liveShow && (S.best.length || S.project.duration > 150) && !$('start').value && !$('end').value) return;   // long video: build a clip, not all of it
@@ -750,6 +752,7 @@ async function liveTick() {
   if (sig !== S.livePend) { S.livePend = sig; S.liveAt = Date.now(); if (!S.liveShow) return; }
   if (Date.now() - S.liveAt < 1200 && !S.liveShow) return;   // wait until you stop changing things
   S.liveJob = true; const first = !S.liveReady;
+  if (S.liveSaid && $('stage').textContent === S.liveSaid) setStage('', 0); S.liveSaid = null;
   const newShape = !!S.liveSig && JSON.parse(S.liveSig).format !== S.format;
   const tplName = S.tpl.name + (S.format === S.tpl.fmt && !newShape ? '' : ' in ' + S.format), newTpl = S.liveTpl !== S.tpl.id || newShape;
   liveLabel(first ? 'Building…' : 'Updating…', true);
@@ -766,7 +769,7 @@ async function liveTick() {
       if (!S.project || S.project.id !== JSON.parse(sig).id) { if (S.liveDrop === job) S.liveDrop = null; break; }      // another video is open now
       busy(false);
       if (j.status === 'done') {
-        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false); setTimeout(() => { sayLost(); const s = skipNote(j.result.skipped); if (s) setStage(s, 0); }, 0);
+        S.liveSig = sig; S.liveReady = true; S.liveTpl = JSON.parse(sig).template; S.rows = j.result.rows; S.rowsOf = S.liveTpl; drawTl(); $('hfp').setAttribute('src', j.result.page); liveLabel('Preview', false); setTimeout(() => { sayLost(); const s = skipNote(j.result.skipped); if (s) liveWarn(s); }, 0);
         if (newTpl && S.focusT == null) S.focusT = 0.6;          // a new template: play it from the start
         if (first || S.liveShow || S.focusT != null) {
           showVid('pv'); setStage('Live preview ready. Change anything and it updates; Export renders the MP4.', 0);
@@ -777,10 +780,10 @@ async function liveTick() {
           })();
         }
       } else if (S.liveDrop === job) { S.liveDrop = null; liveLabel('Preview', false);
-      } else { liveLabel('Preview ⚠', false); setStage('⚠ Preview: ' + (j.error || (j.tail || '').split('\n').slice(-2).join(' ') || 'failed'), 0); S.liveSig = sig; }
+      } else { liveLabel('Preview ⚠', false); liveWarn('⚠ Preview: ' + (j.error || (j.tail || '').split('\n').slice(-2).join(' ') || 'failed')); S.liveSig = sig; }
       break;
     }
-  } catch (e) { liveLabel('Preview ⚠', false); setStage('⚠ ' + e.message, 0); S.liveSig = sig; }
+  } catch (e) { liveLabel('Preview ⚠', false); liveWarn('⚠ ' + e.message); S.liveSig = sig; }
   busy(false); S.liveJob = null; S.liveShow = false;
 }
 setInterval(liveTick, 500);
