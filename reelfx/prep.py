@@ -11,25 +11,71 @@ PRE, POST, MAXGAP = 0.08, 0.14, 0.32   # padding kept around speech; gaps longer
 FORMATS = {'9:16': (1080, 1920), '16:9': (1920, 1080), '4:5': (1080, 1350)}
 
 
+# ---------------------------------------------------------------- the language of the captions
+LANG = dict(want='auto')                    # --lang: auto, en, hinglish or hi
+LANGS = ('auto', 'en', 'hinglish', 'hi')
+# Whisper told "English" and shown a line of Hinglish writes Hindi as it is said, in English letters, and leaves English as it is.
+# (Told only "English", it translates; told "Hindi", it writes Hindi letters.)
+HINGLISH = 'Haan bhai, aaj main aapko bataunga ki yeh kaise karte hain. Yeh video bilkul free hai, toh comment karo.'
+AS_SPOKEN = ('es', 'fr', 'de', 'pt', 'it', 'nl', 'id', 'ms', 'tr', 'pl', 'sv', 'da', 'no', 'fi', 'ro', 'cs', 'hu', 'vi', 'tl')   # auto: written in their own words
+
+
+def spoken(wav, b):
+    """The language to write what is said in (LANGS without auto, or one of AS_SPOKEN). Whisper listens to 30 s from the start and, in a
+    longer video, 30 s from the middle: many reels open in English and go on in Hindi. Hindi and Urdu become Hinglish."""
+    with wave.open(wav) as w:
+        dur = w.getnframes() / w.getframerate()
+    found = []
+    for at in [0] + ([dur / 2] if dur > 45 else []):
+        part = f'{b}/lang.wav'
+        run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{at:.2f}', '-i', wav, '-t', '30', part])
+        r = subprocess.run([whisper_program(), '-m', whisper_model(), '-f', part, '-dl'], capture_output=True, text=True, encoding='utf-8', errors='replace')
+        os.remove(part)
+        m = re.search(r'auto-detected language: (\w+) \(p = ([\d.]+)', r.stderr + r.stdout)
+        if m and float(m[2]) >= 0.5:
+            found.append(m[1])
+        if m and m[1] in ('hi', 'ur') and float(m[2]) >= 0.4:         # (the hint does not change English, so a wrong guess costs nothing)
+            return 'hinglish'
+    return found[0] if found and found[0] in AS_SPOKEN and len(set(found)) == 1 else 'en'
+
+
+def written(b):
+    """{want, lang}: the language build/words_src.json is in. Before there was a choice it was always English."""
+    try:
+        return json.load(open(f'{b}/lang.json'))
+    except (OSError, ValueError):
+        return dict(want=None, lang='en')
+
+
+def write_lang(b, lang):
+    """Remember it, and drop the saved plans when it changed: their words are in the other language."""
+    import glob
+    if written(b)['lang'] != lang:
+        for p in glob.glob(os.path.join(glob.escape(b), 'plan_*.json')):
+            os.remove(p)
+    json.dump(dict(want=LANG['want'], lang=lang), open(f'{b}/lang.json', 'w'))
+
+
 # ---------------------------------------------------------------- transcription
-def hear(wav, b, lead=0.0):
+def hear(wav, b, lead=0.0, lang='en'):
     """Whisper on a wav -> [{w, t0, t1}]. lead: seconds of silence put in front first (the times are without it)."""
     src = wav
     if lead:
         src = f'{b}/lead.wav'
         run(['ffmpeg', '-v', 'error', '-y', '-i', wav, '-af', f'adelay={round(lead * 1000)}', src])
     threads = str(min(os.cpu_count() or 4, 8))        # whisper's default is 4; CPU-only machines (most Windows PCs) gain the most
-    run([whisper_program(), '-m', whisper_model(), '-f', src, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np', '-pp'],   # -pp: progress, for the app
+    tongue = ['-l', 'en', '--prompt', HINGLISH] if lang == 'hinglish' else ['-l', lang]
+    run([whisper_program(), '-m', whisper_model(), '-f', src, *tongue, '-t', threads, '-ml', '1', '-sow', '-oj', '-of', f'{b}/whisper', '-np', '-pp'],   # -pp: progress, for the app
         heavy=True, stdout=subprocess.DEVNULL)
     if lead:
         os.remove(src)
     words = []
-    for seg in json.load(open(f'{b}/whisper.json'))['transcription']:
+    for seg in json.load(open(f'{b}/whisper.json', encoding='utf-8', errors='replace'))['transcription']:
         txt = seg['text'].strip()
         if not txt or txt.startswith('['):
             continue
         t0, t1 = max(seg['offsets']['from'] / 1000 - lead, 0), max(seg['offsets']['to'] / 1000 - lead, 0)
-        if not re.search(r'[A-Za-z0-9]', txt) and words:            # bare punctuation -> glue to previous word
+        if not re.search(r'\w', txt) and words:            # bare punctuation -> glue to previous word
             words[-1]['w'] += txt
             continue
         words.append(dict(w=txt, t0=round(t0, 3), t1=round(max(t1, t0 + 0.05), 3)))
@@ -53,11 +99,23 @@ def transcribe(src, b):
     if not (fresh(wav, src) and os.path.exists(wkey) and open(wkey).read() == src):
         run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-vn', '-ac', '1', '-ar', '16000', wav])
         open(wkey, 'w').write(src)
-    if not fresh(out, wav):
-        # shared cache: the same audio is only ever transcribed once (analyze, preview, export, any template)
-        import hashlib, shutil
-        h = hashlib.sha1(open(wav, 'rb').read()).hexdigest()[:20] + '_' + os.path.basename(whisper_model()).replace('.bin', '')
-        cache = os.path.join(os.path.expanduser('~/.reelfx/cache/transcripts'), h + '.json')
+    have, was = fresh(out, wav), written(b)
+    if have and (was['want'] == LANG['want'] or no_runtime()):
+        return json.load(open(out))
+    # shared cache: the same audio is only ever transcribed once per language (analyze, preview, export, any template)
+    import hashlib, shutil
+    h = hashlib.sha1(open(wav, 'rb').read()).hexdigest()[:20] + '_' + os.path.basename(whisper_model()).replace('.bin', '')
+    d = os.path.expanduser('~/.reelfx/cache/transcripts'); os.makedirs(d, exist_ok=True)
+    lang = LANG['want']
+    if lang == 'auto':
+        f = os.path.join(d, h + '.lang')
+        if not os.path.exists(f) and not no_runtime():
+            open(f, 'w').write(spoken(wav, b))
+        lang = open(f).read().strip() if os.path.exists(f) else 'en'
+    have = have and was['lang'] == lang
+    write_lang(b, lang)
+    if not have:
+        cache = os.path.join(d, h + ('' if lang == 'en' else f'_{lang}') + '.json')
         if os.path.exists(cache):
             shutil.copy(cache, out)
             log('transcript reused from cache')
@@ -65,11 +123,11 @@ def transcribe(src, b):
         if no_runtime():
             raise SystemExit('reelfx: ' + RUNTIME)
         db = loudness(wav)
-        words = hear(wav, b)
+        words = hear(wav, b, lang=lang)
         lost = unheard(words, db)
         if lost > 1.5 and len(db) < 300 * 100:             # speech from the very first moment: whisper sometimes skips most of it. Silence in front helps
             log(f'transcript: {lost:.0f} s of talking have no words, listening again')
-            again = hear(wav, b, lead=0.4)
+            again = hear(wav, b, lead=0.4, lang=lang)
             if len(again) > len(words) and unheard(again, db) < lost * 0.6:
                 words = again
         refine(words, db)
@@ -79,19 +137,22 @@ def transcribe(src, b):
     return json.load(open(out))
 
 
-def whole_file(src):
+def whole_file(src, lang='en'):
     """Where a whole video's transcript is remembered, so a short cut from it uses the same words (names heard with their
     context, and no second transcription)."""
     import hashlib
     st = os.stat(src)
     h = hashlib.sha1(f'{os.path.abspath(src)}|{st.st_size}|{st.st_mtime}|{os.path.basename(model.find() or model.NAME)}'.encode()).hexdigest()[:20]
-    return os.path.join(os.path.expanduser('~/.reelfx/cache/transcripts'), f'whole_{h}.json')
+    return os.path.join(os.path.expanduser('~/.reelfx/cache/transcripts'), f'whole_{h}{"" if lang == "en" else "_" + lang}.json')
 
 
-def remember_whole(orig, words):
+def remember_whole(orig, words, was):
     """Keep the whole video's transcript for shorts cut from it. Written aside and swapped in, so nobody reads half a file; the same
     words again change nothing."""
-    f = whole_file(orig)
+    f = whole_file(orig, was['lang'])
+    if was['want'] == 'auto':
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        open(whole_file(orig, 'is'), 'w').write(was['lang'])
     try:
         if json.load(open(f)) == words:
             return
@@ -106,14 +167,17 @@ def remember_whole(orig, words):
 
 def cut_transcript(orig, start, end, b, trimmed):
     """The words of one part of an already transcribed video -> build/words_src.json. False when there is no transcript yet."""
-    f, kf = whole_file(orig), f'{b}/words_from.key'
+    lang, kf = LANG['want'], f'{b}/words_from.key'
     try:
+        if lang == 'auto':
+            lang = open(whole_file(orig, 'is')).read().strip()
+        f = whole_file(orig, lang)
         whole = json.load(open(f))
         key = json.dumps([f, os.path.getmtime(f), start, end])
     except (OSError, ValueError):                          # none yet, or unreadable: transcribe this part as usual
         return False
     wav, out = f'{b}/src.wav', f'{b}/words_src.json'
-    if (os.path.exists(kf) and open(kf).read() == key and os.path.exists(out) and fresh(wav, trimmed)
+    if (written(b) == dict(want=LANG['want'], lang=lang) and os.path.exists(kf) and open(kf).read() == key and os.path.exists(out) and fresh(wav, trimmed)
             and os.path.exists(f'{wav}.key') and open(f'{wav}.key').read() == trimmed and fresh(out, wav)):
         return True                                        # already these words (and any you corrected since)
     a = float(start or 0); z = float(end) if end is not None else 1e9
@@ -125,22 +189,25 @@ def cut_transcript(orig, start, end, b, trimmed):
     open(f'{wav}.key', 'w').write(trimmed)
     with open(out, 'w') as fh:
         json.dump(ws, fh, indent=0)
+    write_lang(b, lang)
     open(kf, 'w').write(key)
     log('transcript: this part of the whole video')
     return True
 
 
-def apply_fixes(words, src, off=0.0):
+def apply_fixes(words, src, off=0.0, lang='en'):
     """Your corrections of misheard words (<video>.fixes.json, written by the app when you double-click a word):
     [{"t0", "t1", "from", "w"}] in seconds of the full video. Whisper's timings shift a little between runs (another
     trim, another template), so the fix goes to the nearby word that still reads `from` (or already reads `w`);
-    failing that, to the word it overlaps most. Whisper's timing stays."""
+    failing that, to the word it overlaps most. Whisper's timing stays. A fix belongs to the caption language it was made in."""
     f = src + '.fixes.json'
     if not words or not os.path.exists(f):
         return False
-    key = lambda t: re.sub(r"[^\w'$%-]", '', t).lower()
+    key = lambda t: re.sub(r"[^\w\u0900-\u0dff'$%-]", '', t).lower()
     changed = False
-    for fx in json.load(open(f)):
+    for fx in json.load(open(f, encoding='utf-8')):
+        if fx.get('lang', 'en') != lang:
+            continue
         a, z = fx['t0'] - off, fx['t1'] - off
         mid = (a + z) / 2
         near = [w for w in words if w['t1'] > a - 0.8 and w['t0'] < z + 0.8]
@@ -700,8 +767,8 @@ def prepare(src, work, fmt='9:16', cut=True, cut_person=True, start=None, end=No
     W, H = FORMATS[fmt]
     words = transcribe(src, b) if info['audio'] else []
     if src == orig and words:                           # remember the whole video's transcript for shorts cut from it
-        remember_whole(orig, words)
-    if apply_fixes(words, orig, float(start or 0)):     # words you corrected in the app
+        remember_whole(orig, words, written(b))
+    if apply_fixes(words, orig, float(start or 0), written(b)['lang']):     # words you corrected in the app
         json.dump(words, open(f'{b}/words_src.json', 'w'), indent=0)
     heard = None
     if cut and words:                                   # pauses are cut by what is heard, not by where Whisper says a word ends

@@ -455,6 +455,7 @@
 
       <div class="field"><span>Format</span><div class="seg" id="fmtSeg"><button data-v="9:16" class="on">9:16</button><button data-v="4:5">4:5</button><button data-v="16:9">16:9</button></div></div>
       <div class="field"><span>Trim</span><div class="row2"><input type="number" id="start" step="0.1" placeholder="Start (s)"><input type="number" id="end" step="0.1" placeholder="End (s)"></div></div>
+      <div class="field"><span>Caption language</span><select id="lang" onchange="setLang()"><option value="auto">Auto</option><option value="en">English</option><option value="hinglish">Hinglish (aaj main bataunga)</option><option value="hi">Hindi (आज मैं बताऊँगा)</option></select><div class="muted" id="langHint"></div></div>
       <div class="field"><span>Speech</span>
         <button class="btn" id="analyzeBtn" onclick="analyze()" style="width:100%;justify-content:center" disabled>Analyze speech</button>
         <div id="trBox" style="display:none;margin-top:8px"><div class="transcript" id="transcript"></div><div class="muted" id="brainHint"></div></div>
@@ -1023,7 +1024,7 @@ function clearSel() { S.sel = null; drawTl(); }
   setInterval(() => { $('playBtn').textContent = $('srcVid').paused ? 'Play' : 'Pause'; $('bigplay').style.opacity = $('srcVid').paused ? 1 : 0; if (dur()) $('ph').style.left = Math.min(headTime() / dur() * 100, 100) + '%'; }, 80);
 })();
 
-const norm = (w) => w.replace(/[^\w'$%-]/g, '').toUpperCase();
+const norm = (w) => w.replace(/[।॥]|[^\p{L}\p{M}\p{N}_'$%-]/gu, '').toUpperCase();
 function renderChips() {
   $('chips').querySelectorAll('.chip').forEach(c => c.remove());
   S.words.forEach(w => { const c = document.createElement('span'); c.className = 'chip'; c.textContent = w; c.onclick = () => toggleWord(w); $('chips').insertBefore(c, $('chipIn')); });
@@ -1363,13 +1364,22 @@ async function exportShorts() {
 }
 async function cancelJob() { S.stopAll = true; if (S.job) await api(`/api/job/${S.job}/cancel`, {}); }
 const trim = () => ({ start:$('start').value || null, end:$('end').value || null });
+// the language of the captions, the same for your next videos: a change listens again (at once when it was heard in that language before)
+const TONGUE = { en:'English', hinglish:'Hinglish', hi:'Hindi' };
+function langHint() { const v = $('lang').value;
+  $('langHint').textContent = v === 'en' ? 'Hindi speech is translated to English.' : v !== 'auto' ? '' : S.analyzed && TONGUE[S.heard] ? `Now: ${TONGUE[S.heard]}` : 'Hindi speech is written as Hinglish.'; }
+function setLang() {
+  localStorage.setItem('reelfx-lang', $('lang').value); langHint();
+  if (S.project && S.analyzed) { S.words = []; S.cards = []; renderChips(); analyze(); }
+}
+$('lang').value = localStorage.getItem('reelfx-lang') || 'auto'; if (!$('lang').value) $('lang').value = 'auto'; langHint();
 async function analyze(done) {
   if (!S.project) return; $('leftErr').textContent = '';
   try {
     const part = trim(), whole = !part.start && !part.end;
-    const { job } = await api('/api/analyze', { id:S.project.id, ...part });
+    const { job } = await api('/api/analyze', { id:S.project.id, lang:$('lang').value, ...part });
     watch(job, (res) => {
-      S.analyzed = true; S.timed = res.timed || []; $('trBox').style.display = '';
+      S.analyzed = true; S.heard = res.lang; langHint(); S.timed = res.timed || []; $('trBox').style.display = '';
       if (whole) { S.full = S.timed; S.cur = null; $('bestN').value = ''; setBest(res.clips); }
       $('transcript').innerHTML = res.words.map((w, i) => `<span data-i="${i}" title="Click: hero word · Double-click: fix the spelling">${w.replace(/</g, '&lt;')}</span>`).join(' ');
       document.querySelectorAll('#transcript span').forEach(s => {      // click: hero word; double-click: fix it (the click waits so a double-click doesn't toggle twice)
@@ -1445,7 +1455,7 @@ async function sendPrompt(text) {
 $('prompt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendPrompt(); } });
 document.querySelectorAll('#ideas button').forEach(b => b.onclick = () => sendPrompt(b.textContent));
 function exportBody() {
-  return { id:S.project.id, template:S.tpl.id, format:S.format, grade:$('grade').value, words:S.words, ...trim(),
+  return { id:S.project.id, template:S.tpl.id, format:S.format, lang:$('lang').value, grade:$('grade').value, words:S.words, ...trim(),
     captions:$('capSw').classList.contains('on'), smart:$('smartSw').classList.contains('on'),
     hook:$('hook').value || null, card:$('card').value || null, palette:$('palette').value || null, music:$('music').value || null, cards:S.cards, images:S.pics.map(p => p.name),
     captions_style:S.baseCap, segments:S.segs.map(({label, ...g}) => g), ...(S.drop.length ? { drop:S.drop } : {}), ...(S.keep.length ? { keep:S.keep } : {}), cut:$('cutSw').classList.contains('on'), fixes:S.fixRev || 0 };
@@ -1491,7 +1501,7 @@ async function exportVideo() {
     });
   } catch (e) { setStage('⚠ ' + e.message, 0); }
 }
-function refresh() { $('linkBtn').disabled = !!S.job; if (S.best.length) $('bestBtn').disabled = !!S.job || !!S.batch || !S.best.some(c => c.on); $('exportBtn').disabled = !(S.project && S.tpl) || !!S.job; $('pvTopBtn').disabled = !(S.project && S.tpl) || !!S.job; $('analyzeBtn').disabled = !S.project || !!S.job; }
+function refresh() { $('lang').disabled = !!S.job; $('linkBtn').disabled = !!S.job; if (S.best.length) $('bestBtn').disabled = !!S.job || !!S.batch || !S.best.some(c => c.on); $('exportBtn').disabled = !(S.project && S.tpl) || !!S.job; $('pvTopBtn').disabled = !(S.project && S.tpl) || !!S.job; $('analyzeBtn').disabled = !S.project || !!S.job; }
 
 const HELP = {
   claude_code: (st) => {

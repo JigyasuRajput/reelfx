@@ -260,6 +260,17 @@ def images(pid):
             for f in sorted(os.listdir(d)) if f.lower().endswith(IMG + VID)] if os.path.isdir(d) else []
 
 
+def heard_in(pid):
+    """The language the project's transcript is in: en, hinglish, hi..."""
+    from .. import prep
+    return prep.written(os.path.join(project_dir(pid), 'plan', 'build'))['lang']
+
+
+def lang_args(o):
+    from .. import prep
+    return ['--lang', o['lang']] if o.get('lang') in prep.LANGS else []
+
+
 def common_args(o, inp, work):
     a = [inp, '--work', work]
     for k in ('start', 'end'):
@@ -270,6 +281,7 @@ def common_args(o, inp, work):
             a += [f'--{k}', ','.join(f'{max(float(x), 0):.3f}-{float(y):.3f}' for x, y in o[k])]
     if o.get('format'):
         a += ['--format', o['format']]
+    a += lang_args(o)
     if o.get('grade') and o['grade'] != 'auto':
         a += ['--grade', o['grade']]
     if o.get('smart'):
@@ -314,7 +326,7 @@ def plan_summary(pid, clips=False):
     edl = json.load(open(edl_f))
     ws = json.load(open(ws_f)) if os.path.exists(ws_f) else []
     best = best_clips(pid, fresh=True) if clips else []    # the whole video was analyzed: its best clips, for shorts
-    return dict(edl=edl, clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
+    return dict(edl=edl, lang=heard_in(pid), clips=best, transcript=' '.join(w['w'].strip() for w in ws), words=[w['w'].strip() for w in ws][:2000],
                 timed=[dict(w=w['w'].strip(), t0=round(w['t0'], 2), t1=round(w['t1'], 2)) for w in ws][:60000],
                 duration=round(ws[-1]['t1'], 1) if ws else 0)
 
@@ -673,7 +685,7 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/analyze':                                 # transcript + the editor brain's plan
                 o = self.body(); pid = o['id']
                 inp, meta = input_file(pid)
-                args = ['plan', inp, '--work', os.path.join(project_dir(pid), 'plan'), '--format', '9:16']
+                args = ['plan', inp, '--work', os.path.join(project_dir(pid), 'plan'), '--format', '9:16'] + lang_args(o)
                 for k in ('start', 'end'):
                     if o.get(k) not in (None, ''):
                         args += [f'--{k}', str(float(o[k]))]
@@ -700,9 +712,9 @@ class H(BaseHTTPRequestHandler):
                 ff = inp + '.fixes.json'
                 fixes = json.load(open(ff)) if os.path.exists(ff) else []
                 old = ws[i]['w']
-                same = [x for x in fixes if min(t1, x['t1']) - max(t0, x['t0']) > 0.5 * min(t1 - t0, x['t1'] - x['t0'])]
+                same = [x for x in fixes if x.get('lang', 'en') == heard_in(pid) and min(t1, x['t1']) - max(t0, x['t0']) > 0.5 * min(t1 - t0, x['t1'] - x['t0'])]
                 frm = same[0].get('from', old.strip()) if same else old.strip()       # keep what whisper first heard
-                fixes = [x for x in fixes if x not in same] + [dict(t0=t0, t1=t1, w=w, **{'from': frm})]
+                fixes = [x for x in fixes if x not in same] + [dict(t0=t0, t1=t1, w=w, lang=heard_in(pid), **{'from': frm})]
                 json.dump(sorted(fixes, key=lambda x: x['t0']), open(ff, 'w'), indent=1, ensure_ascii=False)
                 ws[i]['w'] = old[:len(old) - len(old.lstrip())] + w
                 json.dump(ws, open(ws_f, 'w'), indent=0)

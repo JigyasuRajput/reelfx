@@ -13,7 +13,7 @@ import html, json, os, re
 from ..safezone import cap_box
 from .. import project, sfx as SFX
 from ..util import log
-from .common import clean, groups, score, STOP
+from .common import clean, groups, letters, score, STOP
 
 YELLOW = '#FFD60A'
 EMOJI = [  # (word stems, emoji) - first match wins; kept to obvious, literal ones
@@ -115,7 +115,7 @@ def build(r, replan=False, captions=True, words=None, hook=None):
     body = [f'      <video id="cam" class="clip full" src="assets/cam.mp4" data-start="0" data-media-start="0" data-duration="{dur:.3f}" data-track-index="1" data-has-audio="true"></video>']
     js, sounds = [], []
     heroes, keys = P['heroes'], P['keys']
-    chars = lambda s: ''.join(f'<span class="c">{html.escape(ch)}</span>' for ch in s)
+    chars = lambda s: ''.join(f'<span class="c">{html.escape(ch)}</span>' for ch in letters(s))
     if P['hook']:
         body.append(f'      <div id="hook" class="clip tx" data-start="0" data-duration="{P["hook_t1"] + 0.2:.3f}" data-track-index="8">{chars(P["hook"].upper())}</div>')
         js += [f'tl.fromTo("#hook .c", {{opacity:0}}, {{opacity:1, duration:0.01, stagger:{min(0.04, P["hook_t1"] * 0.5 / max(len(P["hook"]), 1)):.3f}, ease:"none"}}, 0.1);',

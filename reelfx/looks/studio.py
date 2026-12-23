@@ -17,7 +17,7 @@ import html, json, os, re
 from ..safezone import cap_box, safe_top
 from .. import project, sfx as SFX
 from ..util import log
-from .common import clean, groups, STOP
+from .common import clean, groups, letters, STOP
 from .. import brain
 
 RED = '#E5262D'
@@ -291,7 +291,7 @@ def build(r, replan=False, captions=True, words=None, card=None, grid=False):
         elif e['type'] == 'heading':
             n = len(e['text'])
             fs = round(min((84 if port else 76) * k, W * 0.9 / max(min(n, 22) * 0.62, 1)))
-            chars = ' '.join('<span class="wd">' + ''.join(f'<span class="c">{html.escape(c)}</span>' for c in w) + '</span>'
+            chars = ' '.join('<span class="wd">' + ''.join(f'<span class="c">{html.escape(c)}</span>' for c in letters(w)) + '</span>'
                              for w in e['text'].split())          # letters animate, but lines only break between words
             late.append(f'      <div id="e{i}" {clip.format("heading u", 32 + i % 2)} style="font-size:{fs}px">{chars}</div>')
             js += [f'tl.fromTo("#e{i} .c", {{opacity:0, filter:"blur(10px)", y:10}}, {{opacity:1, filter:"blur(0px)", y:0, duration:0.35, stagger:{min(0.035, 0.6 / max(n, 1)):.3f}, ease:"power2.out"}}, {a:.3f});',

@@ -58,6 +58,7 @@ def shorts(a, src_url=None):
     src = os.path.abspath(a.input)
     base = os.path.splitext(src)[0]
     dur = probe(src)['dur']
+    prep.LANG['want'] = a.lang
     prep.prepare(src, f'{base}.reelfx/plan', '9:16', cut_person=False, light=True)     # the transcript (cached)
     ws = json.load(open(f'{base}.reelfx/plan/build/words_src.json'))
     if not ws:
@@ -79,7 +80,7 @@ def shorts(a, src_url=None):
         t = BY_ID[c['template'] if a.template == 'auto' else a.template]
         out = os.path.join(outdir, f'{os.path.basename(base)}.short{k}.{t["id"]}.mp4')
         log(f'short {k}/{len(clips)}: {c["start"]:.1f}-{c["end"]:.1f} s with {t["name"]}')
-        cmd = SELF + t['cmd'] + [src, '--start', str(c['start']), '--end', str(c['end']), '--format', a.format,
+        cmd = SELF + t['cmd'] + [src, '--start', str(c['start']), '--end', str(c['end']), '--format', a.format, '--lang', a.lang,
                                  '--work', f'{base}.reelfx/short{k}_{t["id"]}', '-o', out] + (['--draft'] if a.draft else [])
         project.made_from(f'{base}.reelfx/short{k}_{t["id"]}', [src, os.path.getmtime(src), c['start'], c['end'], a.format])
         if subprocess.run(cmd).returncode != 0:
@@ -105,6 +106,8 @@ def main(argv=None):
         p.add_argument('--end', type=float, help='use the source up to this second')
         p.add_argument('--no-cut', action='store_true', help='keep silences / dead air')
         p.add_argument('--drop', help='parts to cut out, in source seconds: "3.2-4.5,10-12"')
+        p.add_argument('--lang', default='auto', choices=['auto', 'en', 'hinglish', 'hi'],
+                       help='language of the captions: auto (default: Hindi is written as Hinglish, English as English), en (Hindi is translated), hinglish, hi (Hindi letters)')
         p.add_argument('--keep', help='parts to keep even when they are silent, in source seconds: "6-7.5"')
         p.add_argument('--work', help='project folder (default: <input>.reelfx/<look>)')
         p.add_argument('--no-render', action='store_true', help='build the HyperFrames project + snapshots only')
@@ -274,6 +277,7 @@ def main(argv=None):
     sh.add_argument('--template', default='auto', help='template for every short, or auto (default): a fast one that suits each clip')
     sh.add_argument('--count', type=int, help='how many shorts (default: by length, 5 for 10 minutes, 12 for an hour)')
     sh.add_argument('--format', default='9:16', choices=['9:16', '16:9', '4:5'], help='9:16 (default; a 16:9 source follows the speaker)')
+    sh.add_argument('--lang', default='auto', choices=['auto', 'en', 'hinglish', 'hi'], help='language of the captions (auto: Hindi is written as Hinglish)')
     sh.add_argument('--draft', action='store_true', help='fast draft-quality renders')
     sh.add_argument('--list', action='store_true', help='only list the best clips, render nothing')
     sh.add_argument('-o', '--output-dir', help='where the shorts go (default: next to the video; for a link, this folder)')
@@ -397,6 +401,7 @@ def main(argv=None):
         sys.exit('reelfx worldswap: give --prompt "..." or --bg image.png')
 
     from . import prep, project
+    prep.LANG['want'] = getattr(a, 'lang', None) or 'auto'
     try:
         prep.MINE.update({k: [tuple(map(float, s.split('-'))) for s in (getattr(a, k, None) or '').split(',') if s.strip()] for k in ('drop', 'keep')})
         assert all(len(s) == 2 and s[0] < s[1] for k in prep.MINE for s in prep.MINE[k])

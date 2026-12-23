@@ -14,7 +14,7 @@ def nice(s):
 
 
 def _norm(w):
-    return re.sub(r"[^\w']", '', w).upper()
+    return re.sub(r"[^\w\u0900-\u0dff']", '', w).upper()
 
 
 def _text(x):
