@@ -102,6 +102,8 @@ def transcribe(src, b):
     have, was = fresh(out, wav), written(b)
     if have and (was['want'] == LANG['want'] or no_runtime()):
         return json.load(open(out))
+    if LANG['want'] in ('hinglish', 'hi') and not no_runtime():
+        model.get(hindi=True)                             # turbo would translate it; from here on every step finds the better model
     # shared cache: the same audio is only ever transcribed once per language (analyze, preview, export, any template)
     import hashlib, shutil
     h = hashlib.sha1(open(wav, 'rb').read()).hexdigest()[:20] + '_' + os.path.basename(whisper_model()).replace('.bin', '')

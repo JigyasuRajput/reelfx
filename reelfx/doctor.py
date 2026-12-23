@@ -64,7 +64,7 @@ def main(fix=False):
         except SystemExit as e:                            # (the rest is still worth checking)
             print(e)
     check('whisper model', bool(m), m or 'none found',
-          'reelfx gets it by itself with your first video (1.6 GB, once). To get it now: reelfx doctor --fix')
+          'reelfx gets it by itself with your first video (' + model.GB + ', once). To get it now: reelfx doctor --fix')
 
     from .util import HF
     if shutil.which('npx'):

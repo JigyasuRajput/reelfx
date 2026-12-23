@@ -1367,19 +1367,36 @@ const trim = () => ({ start:$('start').value || null, end:$('end').value || null
 // the language of the captions, the same for your next videos: a change listens again (at once when it was heard in that language before)
 const TONGUE = { en:'English', hinglish:'Hinglish', hi:'Hindi' };
 function langHint() { const v = $('lang').value;
-  $('langHint').textContent = v === 'en' ? 'Hindi speech is translated to English.' : v !== 'auto' ? '' : S.analyzed && TONGUE[S.heard] ? `Now: ${TONGUE[S.heard]}` : 'Hindi speech is written as Hinglish.'; }
-function setLang() {
-  localStorage.setItem('reelfx-lang', $('lang').value); langHint();
+  const now = S.analyzed && TONGUE[S.heard] ? `Now: ${TONGUE[S.heard]}` : '';
+  $('langHint').textContent = v === 'en' ? 'Hindi speech is translated to English.' : v !== 'auto' ? '' : !SPEECH.hindi && S.heard !== 'hinglish' ? `${now ? now + '. ' : ''}Speaking Hinglish? Choose it here.` : now || 'Hindi speech is written as Hinglish.'; }
+// an older reelfx downloaded a speech model that turns Hinglish into English: the better one is asked for when it is needed
+let SPEECH = { hindi:true };
+async function speech() { try { SPEECH = await (await fetch('/api/speech')).json(); } catch (e) {} langHint(); }
+async function setLang() {
+  const v = $('lang').value, back = localStorage.getItem('reelfx-lang') || 'auto';
+  if (v === 'hinglish' || v === 'hi') {
+    await speech();
+    if (!SPEECH.hindi) {
+      $('lang').value = back; langHint();                  // (until they say yes, however they close the question)
+      return ask(`Download a better speech model?`, `${TONGUE[v]} captions need it: ${SPEECH.size}, only this once. The one you have turns Hindi into English. It downloads ${!S.project ? 'with your next video' : S.analyzed ? 'now' : 'as soon as this video is analyzed'}.`,
+        ['Not now'], ['Download', () => useLang(v)]);
+    }
+  }
+  useLang(v);
+}
+function useLang(v) {
+  $('lang').value = v; localStorage.setItem('reelfx-lang', v); langHint();
   if (S.project && S.analyzed) { S.words = []; S.cards = []; renderChips(); analyze(); }
 }
-$('lang').value = localStorage.getItem('reelfx-lang') || 'auto'; if (!$('lang').value) $('lang').value = 'auto'; langHint();
+$('lang').value = localStorage.getItem('reelfx-lang') || 'auto'; if (!$('lang').value) $('lang').value = 'auto'; speech();
 async function analyze(done) {
   if (!S.project) return; $('leftErr').textContent = '';
   try {
-    const part = trim(), whole = !part.start && !part.end;
-    const { job } = await api('/api/analyze', { id:S.project.id, lang:$('lang').value, ...part });
+    const part = trim(), whole = !part.start && !part.end, lang = $('lang').value;
+    const { job } = await api('/api/analyze', { id:S.project.id, lang, ...part });
     watch(job, (res) => {
-      S.analyzed = true; S.heard = res.lang; langHint(); S.timed = res.timed || []; $('trBox').style.display = '';
+      if ($('lang').value !== lang) return analyze(done);     // another language was picked while it listened
+      S.analyzed = true; S.heard = res.lang; speech(); S.timed = res.timed || []; $('trBox').style.display = '';
       if (whole) { S.full = S.timed; S.cur = null; $('bestN').value = ''; setBest(res.clips); }
       $('transcript').innerHTML = res.words.map((w, i) => `<span data-i="${i}" title="Click: hero word · Double-click: fix the spelling">${w.replace(/</g, '&lt;')}</span>`).join(' ');
       document.querySelectorAll('#transcript span').forEach(s => {      // click: hero word; double-click: fix it (the click waits so a double-click doesn't toggle twice)

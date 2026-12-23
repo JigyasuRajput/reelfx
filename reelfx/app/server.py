@@ -212,15 +212,15 @@ def update(j, log):
         snd = size.endswith('(sound)')
         j['progress'] = round(80 + pct * 0.12) if snd else round(5 + pct * 0.75)
         j['stage'] = f'Downloading the {"sound" if snd else "video"} · {pct}% of {size.replace("(sound)", "").strip()}'
-    sm = re.findall(r'speech model: (\d+)% of', txt)
+    sm = re.findall(r'speech model: (\d+)% of ([\d.]+ GB)', txt)
     if txt.rstrip().endswith('speech program: downloading it (9 MB, only this once)'):
         j['stage'] = 'Getting the speech program, only this once'
     if sm and 'whisper' not in txt.rsplit('speech model: ', 1)[-1]:      # the first video on this computer
-        if 'speech model: ready' in txt or int(sm[-1]) >= 100:
+        if 'speech model: ready' in txt or int(sm[-1][0]) >= 100:
             j['stage'] = 'Checking the speech model'
         else:
-            j['progress'] = max(j['progress'], 2 + int(sm[-1]) * 12 // 100)
-            j['stage'] = f'Getting the speech model, only this once · {sm[-1]}% of 1.6 GB'
+            j['progress'] = max(j['progress'], 2 + int(sm[-1][0]) * 12 // 100)
+            j['stage'] = f'Getting the speech model, only this once · {sm[-1][0]}% of {sm[-1][1]}'
     j['tail'] = txt[-600:]
 
 
@@ -380,6 +380,9 @@ class H(BaseHTTPRequestHandler):
                 return self.send_file(os.path.join(STATIC, 'index.html'))
             if p == '/editor':                                  # one app now: the clip-cutting brain lives in the AI chat of /
                 self.send_response(302); self.send_header('Location', '/'); self.end_headers(); return
+            if p == '/api/speech':                              # can the speech model here write Hinglish, or is there one to download first?
+                from .. import model
+                return self.send_json(dict(hindi=not model.find() or bool(model.find(model.HINDI)), size=model.GB))
             if p == '/api/edits':
                 from .. import footage
                 return self.send_json(footage.edits())

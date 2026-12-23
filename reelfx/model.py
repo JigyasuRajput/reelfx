@@ -1,28 +1,35 @@
-"""The speech model (whisper.cpp's large-v3-turbo, 1.6 GB, once): found on this computer, or downloaded the first time it is needed.
+"""The speech model (whisper.cpp's large-v3, compressed: 1.1 GB, once): found on this computer, or downloaded the first time it is needed.
 
 A dropped connection costs nothing: the download goes on from where it stopped, now or on the next run. The file is checked before
-it is used, so half a model never counts as one. Two jobs that need it at the same time share one download."""
+it is used, so half a model never counts as one. Two jobs that need it at the same time share one download.
+
+Not turbo, which reelfx used to download: it hears mixed Hindi and English as English, and translates the Hindi (0 of 5 real clips
+right; this one 5 of 5). Turbo stays in use where it is, until someone picks Hinglish or Hindi: see get()."""
 import hashlib, http.client, io, os, shutil, ssl, sys, time, urllib.error, urllib.request, zipfile
 from .util import WIN, log, whisper_cli
 
 DIR = os.path.expanduser('~/.cache/reelfx')
-NAME = 'ggml-large-v3-turbo.bin'
-SIZE = 1624555275
-SHA = '1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69'
+NAME = 'ggml-large-v3-q5_0.bin'
+SIZE = 1081140203
+SHA = 'd75795ecff3f83b5faa89d1900604ad8c780abd5739fae406de19f23ecd98ad1'
+GB = f'{SIZE / 1e9:.1f} GB'
+HINDI = ['ggml-large-v3.bin', NAME]                        # the ones that write Hinglish as it is said
+NAMES = HINDI + ['ggml-large-v3-turbo.bin', 'ggml-medium.en.bin', 'ggml-medium.bin', 'ggml-small.en.bin', 'ggml-base.en.bin']
+WHOLE = {NAME: SIZE, 'ggml-large-v3-turbo.bin': 1624555275}
 URL = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/' + NAME
 TRIES = 8                                                  # drops in a row without one new byte before giving up
 AGAIN = 'What is there is kept: try again and it goes on from there.'
 
 
-def find():
+def find(names=NAMES):
     """The best model on this computer, or None. $REELFX_WHISPER_MODEL wins."""
     m = os.environ.get('REELFX_WHISPER_MODEL')
     if m:
         return os.path.expanduser(m)
-    for d in [os.path.expanduser('~/.cache/whisper'), DIR, os.path.expanduser('~/models'), '/opt/homebrew/share/whisper-cpp']:
-        for name in [NAME, 'ggml-large-v3.bin', 'ggml-medium.en.bin', 'ggml-medium.bin', 'ggml-small.en.bin', 'ggml-base.en.bin']:
+    for name in names:
+        for d in [os.path.expanduser('~/.cache/whisper'), DIR, os.path.expanduser('~/models'), '/opt/homebrew/share/whisper-cpp']:
             p = os.path.join(d, name)
-            if os.path.exists(p) and not (d == DIR and name == NAME and os.path.getsize(p) < SIZE):      # (an older reelfx could leave half a file)
+            if os.path.exists(p) and not (d == DIR and os.path.getsize(p) < WHOLE.get(name, 0)):      # (an older reelfx could leave half a file)
                 return p
     return None
 
@@ -61,9 +68,9 @@ def _say(n, last):
     pct = min(n * 100 // SIZE, 100)
     if pct != last:
         if sys.stderr.isatty():
-            print(f'\r[reelfx] speech model: {pct}% of 1.6 GB', end='\n' if pct == 100 else '', file=sys.stderr, flush=True)
+            print(f'\r[reelfx] speech model: {pct}% of {GB}', end='\n' if pct == 100 else '', file=sys.stderr, flush=True)
         else:
-            log(f'speech model: {pct}% of 1.6 GB')
+            log(f'speech model: {pct}% of {GB}')
     return pct
 
 
@@ -96,8 +103,8 @@ def _download(part, dest):
         os.remove(part)
     free = shutil.disk_usage(DIR).free
     if free < SIZE - _size(part) + (200 << 20):
-        sys.exit(f'reelfx: the speech model needs 1.6 GB and this disk has {free / 1e9:.1f} GB free. Make some room and try again.')
-    log('speech model: downloading it (1.6 GB, only this once)')
+        sys.exit(f'reelfx: the speech model needs {GB} and this disk has {free / 1e9:.1f} GB free. Make some room and try again.')
+    log(f'speech model: downloading it ({GB}, only this once)')
     idle, fresh_start = 0, False
     while True:
         before, why = _size(part), ''
@@ -130,9 +137,10 @@ def _download(part, dest):
         time.sleep(min(2 ** idle, 15))
 
 
-def get():
-    """The model's path; downloads it first when this computer has none."""
-    m = find()
+def get(hindi=False):
+    """The model's path; downloads it first when this computer has none (hindi: none that can write Hinglish)."""
+    names = HINDI if hindi else NAMES
+    m = find(names)
     if m:
         return m
     os.makedirs(DIR, exist_ok=True)
@@ -142,7 +150,7 @@ def get():
         while not _lock(f):                                # someone else is getting it: wait, and show how far it is
             last = _say(_size(part), last)
             time.sleep(1)
-        return find() or _download(part, dest)             # (closing the file, or the process ending, lets go of the lock)
+        return find(names) or _download(part, dest)             # (closing the file, or the process ending, lets go of the lock)
 
 
 # whisper.cpp itself, the program that runs the model. The installers get it; on Windows a missing or half one is fetched here.

@@ -69,7 +69,7 @@ They are loud: 2 to 3 seconds on a hook or a strong word works best (20 seconds 
 
 **The timeline** shows the whole edit: your video with the cut parts striped, then the template's words, moves and sounds, then your own effects. Click anything to jump there.
 
-**Caption language:** Hindi speech is written as Hinglish (*aaj main aapko bataunga*), English stays English. To change it, open **Edit & effects** and pick English (Hindi is translated), Hinglish or Hindi (आज मैं). Your choice is kept for your next videos, and a word you corrected stays with its language. In the terminal: `--lang auto`, `en`, `hinglish` or `hi`.
+**Caption language:** Hindi speech is written as Hinglish (*aaj main aapko bataunga*), English stays English. To change it, open **Edit & effects** and pick English (Hindi is translated), Hinglish or Hindi (आज मैं). If you installed reelfx before this, picking Hinglish or Hindi first asks to download a better speech model (1.1 GB, once): the older one turns Hinglish into English. Your choice is kept for your next videos, and a word you corrected stays with its language. In the terminal: `--lang auto`, `en`, `hinglish` or `hi`.
 
 **Trim by hand:** drag the white ends of a clip on the timeline. To take a part out, select it and press **Cut this out** (or Delete). Click a striped part to bring it back, also a pause the template cut. **Undo** is Cmd/Ctrl + Z. Your file is never changed. In the terminal: `--drop "3.2-4.5"` and `--keep "6-7.5"`, in seconds of the video.
 
@@ -225,7 +225,7 @@ All you need is a laptop. Everything below is free. The one-command way:
 curl -fsSL https://raw.githubusercontent.com/igennova/reelfx/main/install.sh | sh
 ```
 
-It clones reelfx to `~/reelfx`, installs ffmpeg, whisper-cpp and node with Homebrew if they're missing (and Homebrew itself on an Apple-chip Mac that has none, or still has the Intel one of an older Mac: it asks for the Mac password once), sets everything up and downloads a Whisper model (~1.6 GB, once). By hand, it's the steps below.
+It clones reelfx to `~/reelfx`, installs ffmpeg, whisper-cpp and node with Homebrew if they're missing (and Homebrew itself on an Apple-chip Mac that has none, or still has the Intel one of an older Mac: it asks for the Mac password once), sets everything up and downloads a Whisper model (~1.1 GB, once). By hand, it's the steps below.
 
 **Windows**, in PowerShell:
 
@@ -250,7 +250,7 @@ brew install ffmpeg whisper-cpp node
 ```
 
 ```bash
-mkdir -p ~/.cache/whisper && curl -L -o ~/.cache/whisper/ggml-large-v3-turbo.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
+mkdir -p ~/.cache/whisper && curl -L -o ~/.cache/whisper/ggml-large-v3-q5_0.bin https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-q5_0.bin
 ```
 
 ```bash
