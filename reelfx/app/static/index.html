@@ -345,7 +345,8 @@
   .ideas { display:flex; flex-wrap:wrap; gap:6px; padding:0 14px 10px; }
   .ideas button { height:26px; padding:0 10px; border-radius:99px; border:1px solid var(--line); background:none; color:var(--muted); font-size:11.5px; cursor:pointer; }
   .ideas button:hover { color:var(--text); border-color:var(--line2); }
-  .composer { border-top:1px solid var(--line); padding:10px 12px 12px; display:flex; gap:8px; align-items:flex-end; }
+  .composer { border-top:1px solid var(--line); padding:10px 12px 12px; display:flex; flex-wrap:wrap; gap:8px; align-items:flex-end; }
+  .mdl { flex:1 0 100%; display:flex; align-items:center; gap:8px; font-size:12px; color:var(--muted); } .mdl select { flex:1; min-width:0; font-size:12.5px; }
   .composer textarea { flex:1; min-height:44px; max-height:140px; resize:vertical; padding:9px 10px; background:var(--bg); border:1px solid var(--line); border-radius:9px; color:var(--text); font:inherit; outline:none; }
   .composer textarea:focus { border-color:#fafafa; }
   .prov { display:grid; gap:7px; margin:4px 0 12px; }
@@ -391,7 +392,8 @@
       <div class="conn"><span class="dot" id="connDot"></span><span id="connTxt">No AI connected</span><span class="sp"></span><button class="btn sm" onclick="openConnect()" id="connBtn">Connect</button></div>
       <div class="chat" id="chat"><div class="hello" id="hello">Drop a video, then tell me how to edit it. For example:<br><b>“make it hype, put AI and MONEY behind my head”</b><br><b>“clean captions only, cut the silences”</b><br><b>“cinematic 16:9, confetti at the end”</b><br><br>Follow-ups work too: <b>“remove the confetti”</b>, <b>“use Float instead”</b>.</div></div>
       <div class="ideas" id="ideas"><button>Make it hype</button><button>Clean captions only</button><button>Words behind my head</button><button>Glass frame, 3D words</button><button>Best 30 seconds</button></div>
-      <div class="composer"><textarea id="prompt" placeholder="Tell the AI how to edit this video…"></textarea><button class="btn primary" id="sendBtn" onclick="sendPrompt()">Send</button></div>
+      <div class="composer"><textarea id="prompt" placeholder="Tell the AI how to edit this video…"></textarea><button class="btn primary" id="sendBtn" onclick="sendPrompt()">Send</button>
+        <label class="mdl" id="mdlRow" style="display:none"><span>Model</span><select id="mdl" onchange="pickModel(this.value)"></select></label></div>
     </div>
     <div id="paneTpl" class="scroll">
       <div class="lttl"><b>Templates</b><small>A template is the whole edit: captions, cuts, sounds and look in one go.</small></div>
@@ -492,7 +494,7 @@
         <div class="label">Background <small style="text-transform:none;letter-spacing:0;font-weight:500">· cuts you out, slower</small></div><div class="fxg" id="fxGlow"></div>
         <div class="label">Overlays</div><div class="fxg" id="fxOver"></div>
         <div class="label">Motion &amp; look</div><div class="fxg" id="fxMotion"></div>
-        <div class="label">Title</div><div class="inl"><input type="text" id="titleIn" placeholder="e.g. DAY 1"><button class="btn" onclick="addTitle()">Add</button></div>
+        <div class="label">Title</div><div class="inl"><input type="text" id="titleIn" placeholder="e.g. DAY 1"><select id="titleSt" aria-label="Title style" style="width:auto;flex:none"><option value="">Plain</option><option value="glitch">Glitch</option></select><button class="btn" onclick="addTitle()">Add</button></div>
       </div>
     </div>
     <div id="paneShade" class="scroll" style="display:none">
@@ -528,7 +530,7 @@
   <div class="prov" id="provList"></div>
   <div id="provHelp" class="muted" style="margin:0 0 10px"></div>
   <div id="keyRow"><input type="password" id="keyIn" placeholder="API key"></div>
-  <div id="modelRow" style="margin-top:8px"><input type="text" id="modelIn" placeholder="Model"></div>
+  <div id="modelRow" style="margin-top:8px"><input type="text" id="modelIn" placeholder="Model" list="mdlList" autocomplete="off"><datalist id="mdlList"></datalist></div>
   <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px"><button class="btn ghost" onclick="closeSettings()">Close</button><button class="btn primary" id="useBtn" onclick="saveConnect()">Save &amp; use</button></div>
 </div></div>
 
@@ -556,7 +558,8 @@ const SHADERS = [['outline','Outline Echo','lines spread from your body',['backg
   ['silver','Silver','you turn to polished metal',['person','all'],{silver:'linear-gradient(135deg,#59616d,#fff 45%,#7b8490 60%,#e8ecf2)',gold:'linear-gradient(135deg,#8a4d08,#fff6cf 45%,#b87a1a 60%,#f0b53a)',rose:'linear-gradient(135deg,#8c4250,#fff1ec 45%,#b8707a 60%,#eda9a4)',steel:'linear-gradient(135deg,#1f3350,#eef6ff 45%,#3c5678 60%,#7793b8)'}],
   ['paper','Paper Cutout','torn paper, stop motion',['person','background','all'],{cream:'#eadfc8',kraft:'#c39a6b',blue:'#3f6fd8',red:'#d9483b',green:'#4f9a6a'}],
   ['galaxy','Galaxy','filled with stars and nebula',['person','background','all'],{cosmic:'linear-gradient(135deg,#2a1590,#b02bd6 45%,#62b8ff)',blue:'linear-gradient(135deg,#020818,#1f7bff 55%,#8fe3ff)',ember:'linear-gradient(135deg,#5a1240,#e2452f 50%,#ffc069)',aurora:'linear-gradient(135deg,#0b4a52,#1fc98a 50%,#7c6bff)'}]];
-const OVER = [['light leak','Light leak'],['confetti','Confetti'],['glitch','Glitch'],['speed lines','Speed lines']];
+const OVER = [['light leak','Light leak'],['speed lines','Speed lines']];
+const HITS = [['glitch','Glitch','picture tears apart',1.5],['flash','Flash','one white flash',0.5],['confetti','Confetti','from both corners',3]];   // drawn by reelfx, on any template; last: seconds
 const MOTION = [['zoom','Punch zoom','push in'],['shake','Shake','impact'],['bw','Black & white','mood']];
 const COL = new Proxy({}, { get: () => '#e5e5e5' });   // monochrome UI: every effect tag is the same light grey
 const ICON = { hype:'✸', keynote:'◐', doodle:'✎', glass:'◈', papercut:'✂', custom:'✦', studio:'◆', grid:'▦', float:'◇', spiral:'꩜', phonk:'☠', gallery:'▥', room:'◳', scenes:'▣', story:'▤', creator:'⚡', signature:'■', punchy:'●' };
@@ -697,7 +700,7 @@ function drawLive() {
 }
 const OVL = {}; let lastT = 0; const FIRED = new Set();
 function libItem(key, kind) { return (LIB[kind] || []).find(i => i.key === key); }
-function vfxFor(g) {                               // a library pick, or a built-in overlay by name ("confetti") from your VFX library
+function vfxFor(g) {                               // a library pick, or a built-in overlay by name ("light leak") from your VFX library
   if (g.lib) return libItem(g.lib, 'vfx');
   const q = (g.query || '').toLowerCase().split(/\s+/).filter(Boolean); if (!q.length) return null;
   return (LIB.vfx || []).find(i => q.every(w => (i.name + ' ' + i.folder).toLowerCase().includes(w))) || (LIB.vfx || []).find(i => i.name.toLowerCase().includes(q[0]));
@@ -801,7 +804,7 @@ async function renderFx() {
   try { FXPREV = new Set(await api('/api/fxpreviews')); } catch (e) {}
   $('fxText').innerHTML = TEXT.map(([id, nm, d]) => fxBtn(nm, d, 'text_' + id, `addText('${id}')`, {type:'text', style:id, label:nm})).join('');
   $('fxGlow').innerHTML = GLOW.map(([id, nm, d]) => fxBtn(nm, d, id, `addSeg({type:'${id}', label:'${nm}'})`, {type:id, label:nm})).join('');
-  $('fxOver').innerHTML = OVER.map(([q, nm]) => fxBtn(nm, '', 'overlay_' + q.replace(/ /g, '-'), `addSeg({type:'overlay', query:'${q}', label:'${nm}'})`, {type:'overlay', query:q, label:nm})).join('');
+  $('fxOver').innerHTML = HITS.map(([id, nm, d, len]) => fxBtn(nm, d, id, `addHit('${id}')`, {type:id, label:nm, len})).join('') + OVER.map(([q, nm]) => fxBtn(nm, '', 'overlay_' + q.replace(/ /g, '-'), `addSeg({type:'overlay', query:'${q}', label:'${nm}'})`, {type:'overlay', query:q, label:nm})).join('');
   renderShaders();
   $('fxMotion').innerHTML = MOTION.map(([id, nm, d]) => fxBtn(nm, d, id, `addSeg({type:'${id}', label:'${nm}'})`, {type:id, label:nm})).join('');
 }
@@ -811,12 +814,13 @@ function renderShaders() {
   $('shadeList').innerHTML = SHADERS.map(([id, nm, d, ons, cols]) => `<div class="shc">${fxBtn(nm, d, id, `addShader('${id}')`, shadeSpec(id))}
     <div class="dots" role="group" aria-label="${nm} colour">${Object.entries(cols).map(([c, css]) => `<button class="${S.shade[id] === c ? 'on' : ''}" title="${c}" aria-label="${c}" aria-pressed="${S.shade[id] === c}" style="background:${css}" onclick="S.shade.${id}='${c}';renderShaders()"></button>`).join('')}</div></div>`).join('');
 }
+function addHit(id) { if (!S.project) return; const { len, ...g } = FXS[id]; addSeg(g, S.sel || atHead(len)); }   // a moment, never the whole video
 function addShader(id) { if (S.project) addSeg(shadeSpec(id), S.sel || atHead(2.5)); }
 document.querySelectorAll('#shadeOn button').forEach(b => b.onclick = () => { S.shade.on = b.dataset.v; document.querySelectorAll('#shadeOn button').forEach(x => x.classList.toggle('on', x === b)); renderShaders(); });
 const dur = () => S.project ? S.project.duration : 0;
 const range = () => S.sel ? S.sel : [0, dur()];
 // These go on top of any template (reelfx/over.py). The others repaint you or the captions, so only Captions & Effects can do them.
-const TOP = new Set(['zoom','shake','bw','title','sfx','overlay']);
+const TOP = new Set(['zoom','shake','bw','title','sfx','overlay','glitch','flash','confetti']);
 const fits = (type) => !!S.tpl && (S.tpl.id === 'custom' || TOP.has(type));
 function withFx(type, label, go) {                       // never drop somebody's template without asking
   if (!S.tpl) selectTpl('custom');
@@ -836,7 +840,7 @@ function addText(style) {
   else addSeg({type:'text', style, label:nm});
   drawTl(); });
 }
-function addTitle() { const v = $('titleIn').value.trim(); if (!v || !S.project) return; addSeg({type:'title', text:v, label:'“' + v + '”'}, S.sel || [0, Math.min(2.5, dur())]); $('titleIn').value = ''; }
+function addTitle() { const v = $('titleIn').value.trim(); if (!v || !S.project) return; addSeg({type:'title', text:v, ...($('titleSt').value ? { style:$('titleSt').value } : {}), label:'“' + v + '”'}, S.sel || [0, Math.min(2.5, dur())]); $('titleIn').value = ''; }
 function addSeg(seg, r) { if (!S.project) return; const [a, b] = r || range();
   withFx(seg.type, seg.label, () => { snap(); S.segs.push({...seg, t0:+a.toFixed(2), t1:+b.toFixed(2)}); S.act = S.segs.length - 1; S.focusT = +a; renderSegs(); drawTl(); }); }
 function delSeg(i) { snap(); S.segs.splice(i, 1); S.act = null; renderSegs(); drawTl(); }
@@ -1086,8 +1090,8 @@ function clearSel() { S.sel = null; drawTl(); }
     const spec = FXS[f.key]; if (!spec || !dur() || !overTl(e)) return;
     const t = at(e), d = dur(); let r;
     if (S.sel && t >= S.sel[0] && t <= S.sel[1] && S.sel[1] - S.sel[0] > MIN) r = S.sel;
-    else { const len = Math.min(spec.type === 'text' ? 3 : 2.5, d); const a = Math.max(0, Math.min(t, d - len)); r = [a, a + len]; }
-    addSeg({...spec}, r);
+    else { const len = Math.min(spec.len || (spec.type === 'text' ? 3 : 2.5), d); const a = Math.max(0, Math.min(t, d - len)); r = [a, a + len]; }
+    const { len:_, ...g } = spec; addSeg(g, r);
   });
   document.addEventListener('click', e => { if (swallow && e.target.closest('.fxc')) { e.stopPropagation(); e.preventDefault(); } }, true);
   document.addEventListener('dragstart', e => { if (e.target.closest && e.target.closest('.fxc')) e.preventDefault(); });
@@ -1527,7 +1531,7 @@ function fxLabel(g) {
   if (g.type === 'text') return (TEXT.find(t => t[0] === g.style) || [0, g.style])[1];
   if (g.type === 'overlay') return (OVER.find(o => o[0] === g.query) || [0, g.query])[1];
   if (g.type === 'title') return '“' + g.text + '”';
-  return ([...GLOW, ...MOTION, ...SHADERS].find(x => x[0] === g.type) || [0, g.type])[1];
+  return ([...HITS, ...GLOW, ...MOTION, ...SHADERS].find(x => x[0] === g.type) || [0, g.type])[1];
 }
 function applyPlan(s) {
   noUndo(); S.fmtPick = s.format; selectTpl(s.template); setFormat(s.format); $('grade').value = s.grade || 'auto';
@@ -1559,7 +1563,7 @@ async function sendPrompt(text) {
     S.history.push(q); applyPlan(s);
     const fx = (s.effects || []).length;
     wait.innerHTML = `${esc(s.message || 'Done.')}${(s.reasons || []).length ? '<ul>' + s.reasons.map(r => `<li>${esc(r)}</li>`).join('') + '</ul>' : ''}
-      <div class="sum">${esc(S.tpl ? S.tpl.name : s.template)} · ${s.format}${S.words.length ? ' · ' + esc(S.words.join(', ')) : ''}${fx ? ` · ${fx} effect${fx > 1 ? 's' : ''}` : ''} · ${esc(s.provider || '')}</div>
+      <div class="sum">${esc(S.tpl ? S.tpl.name : s.template)} · ${s.format}${S.words.length ? ' · ' + esc(S.words.join(', ')) : ''}${fx ? ` · ${fx} effect${fx > 1 ? 's' : ''}` : ''} · ${esc(s.provider || '')}${s.model ? ' · ' + esc(s.model) : ''}</div>
       <div class="acts"><button class="btn sm" onclick="previewVideo()">▶ Preview</button><button class="btn sm primary" onclick="exportVideo()">Export</button></div>`;
   } catch (e) { wait.className = 'msg ai err'; wait.textContent = e.message; }
   $('sendBtn').disabled = false; $('chat').scrollTop = 1e9;
@@ -1636,6 +1640,20 @@ async function loadSettings() {
   S.ai = await api('/api/settings'); const p = S.ai.providers.find(x => x.id === S.ai.provider); if (S.clips) renderClips();
   $('claudeTxt').textContent = p ? p.name : 'Connect an AI'; $('claudeDot').classList.toggle('on', !!p);
   $('connTxt').innerHTML = p ? `Using <b>${esc(p.name)}</b>` : 'No AI connected'; $('connDot').classList.toggle('on', !!p); $('connBtn').textContent = p ? 'Change' : 'Connect';
+  loadModels(p);
+}
+// the model menu under the chat box: the AI you connected says what it has
+const mdlText = m => m.name + (m.note ? ' · ' + m.note : '');
+async function loadModels(p) {
+  $('mdlRow').style.display = p ? '' : 'none'; if (!p) return;
+  let r; try { r = await api('/api/models?provider=' + p.id); } catch (e) { r = { model:p.model || '', models:[{ id:p.model || '', name:p.model || 'Default' }] }; }
+  if (!S.ai || S.ai.provider !== p.id) return;              // you changed the AI meanwhile
+  $('mdl').innerHTML = r.models.map(m => `<option value="${esc(m.id)}">${esc(mdlText(m))}</option>`).join('') + '<option value="?">Type a name…</option>';
+  $('mdl').value = S.mdl = r.model; $('mdl').title = r.error || 'The model that answers in this chat and cuts your stories';
+}
+async function pickModel(v) {
+  if (v === '?') { $('mdl').value = S.mdl; await openConnect(); $('modelIn').focus(); return; }
+  try { S.ai = await api('/api/settings', { provider:S.ai.provider, model:v }); $('mdl').value = S.mdl = v; } catch (e) { $('mdl').value = S.mdl; chatAdd('ai err', esc(e.message)); }
 }
 // Connect Claude: the app installs Claude Code if needed and opens its login; this follows along
 async function ccDo(action) {
@@ -1659,7 +1677,9 @@ function pickProv(id) {
   document.querySelectorAll('#provList label').forEach(l => l.classList.toggle('on', l.dataset.id === id));
   $('provHelp').innerHTML = HELP[id](st);
   $('keyRow').style.display = p.needs_key ? '' : 'none'; $('keyIn').value = ''; $('keyIn').placeholder = p.has_key ? 'Key saved (paste a new one to replace it)' : 'API key';
-  const off = id === 'claude_code' && !p.ready; $('modelRow').style.display = off ? 'none' : ''; $('useBtn').style.display = off ? 'none' : ''; $('modelIn').value = p.model || ''; $('modelIn').placeholder = id === 'claude_code' ? 'Model (empty: your Claude Code default)' : 'Model';
+  const off = id === 'claude_code' && !p.ready; $('modelRow').style.display = off ? 'none' : ''; $('useBtn').style.display = off ? 'none' : ''; $('modelIn').value = p.model || ''; $('mdlList').innerHTML = '';
+  if (!off) api('/api/models?provider=' + id).then(r => { if (S.pick === id) $('mdlList').innerHTML = r.models.filter(m => m.id).map(m => `<option value="${esc(m.id)}">${esc(mdlText(m))}</option>`).join(''); }).catch(() => {});
+  $('modelIn').placeholder = id === 'claude_code' ? 'Model (empty: your Claude Code default)' : 'Model';
 }
 async function openConnect() {
   await loadSettings(); renderProvs(S.ai.provider || S.ai.chosen || 'claude_code'); $('settings').style.display = 'flex'; ccPoll();

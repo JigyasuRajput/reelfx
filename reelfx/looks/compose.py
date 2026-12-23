@@ -9,7 +9,10 @@ edits.json:
                  {"type": "bw",      "t0": 12, "t1": 15},                          # black and white
                  {"type": "outline"},                                              # shaders (reelfx/shaders.py): outline | halftone | thermal | silver | paper | galaxy,
                  {"type": "halftone", "on": "person", "color": "blue"},            #   on person | background | all, in a colour of theirs
-                 {"type": "title",   "text": "DAY 1", "t0": 0, "t1": 2} ] }        # your own big text
+                 {"type": "glitch",  "t0": 0, "t1": 1.5},                          # the whole picture tears and splits in red and blue ("style": "soft" for less)
+                 {"type": "flash",   "t0": 4, "t1": 4.5},                          # one white flash
+                 {"type": "confetti", "t0": 5, "t1": 8},                           # confetti shot from both corners
+                 {"type": "title",   "text": "DAY 1", "t0": 0, "t1": 2} ] }        # your own big text ("style": "glitch" tears the letters)
 Times are in seconds of the video as you see it in the app (source time, minus --start). With silence cutting
 on, they are mapped through the cut so the effects stay on the same words."""
 import json, os
@@ -35,8 +38,12 @@ def build(r, edits, captions=True):
     ws = tl['words']
     segs_map = r.get('segs')
     mp = (lambda t: to_cut(t, segs_map, dur)) if segs_map and len(segs_map) > 1 else (lambda t: min(max(t, 0), dur))
+    drawn = [s for s in edits.get('segments', []) if over.by_code(s)['type'] in over.DRAWN]     # glitch, flash, confetti: over.apply draws them on
+    over.save(work, drawn)                                                                    # the finished page, captions and all
     segs = []
     for s in edits.get('segments', []):
+        if s in drawn:
+            continue
         a, z = mp(float(s.get('t0', 0))), mp(float(s.get('t1', dur)))
         if z - a > 0.05:
             segs.append(dict(s, t0=round(a, 3), t1=round(z, 3)))
@@ -159,6 +166,6 @@ def build(r, edits, captions=True):
     if edl['vfx'] or edl['sfx']:
         from .. import cues
         cues.inject(work, W, H, dur, edl)
-    log(f'custom: captions {edits.get("captions", "none")}, {len(segs)} effects ({", ".join(sorted({s["type"] for s in segs})) or "-"})')
+    log(f'custom: captions {edits.get("captions", "none")}, {len(segs) + len(drawn)} effects ({", ".join(sorted({s["type"] for s in segs + drawn})) or "-"})')
     times = [0.5] + [s['t0'] + min(0.4, (s['t1'] - s['t0']) / 2) for s in segs[:6]] + [dur * 0.5, dur - 0.3]
     return sorted({round(min(max(t, 0.1), dur - 0.1), 2) for t in times})
