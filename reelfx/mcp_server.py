@@ -97,6 +97,13 @@ def _edit_args(video, template, work, words=None, format=None, grade=None, start
         ef = os.path.join(work, 'edits.json'); json.dump(edits, open(ef, 'w'), indent=1)
         a += ['--edits', ef] + (['--cut-silence'] if cut_silence else [])
     else:
+        if segments is not None:                       # effects on top of the template
+            from . import over
+            bad = sorted({s['type'] for s in segments} - set(over.TOP))
+            if bad:
+                raise ValueError(f'{", ".join(bad)} only work with template="custom"; on top of {template} you can use {", ".join(over.TOP)}')
+            off = float(start or 0)
+            over.save(work, [dict(s, t0=max(float(s['t0']) - off, 0), t1=max(float(s['t1']) - off, 0)) for s in segments])
         if not captions:
             a.append('--no-captions')
         if words and 'words' in t['opts']:
@@ -131,8 +138,8 @@ def skill(template: str) -> str:
     return open(p).read()
 
 
-@mcp.tool(description='List effects for the "custom" template: caption styles, glow & 3D effects, overlays, motion. '
-                      'Each effect goes in segments=[{type, t0, t1, ...}] on preview/render with template="custom".')
+@mcp.tool(description='List the effects: glitch, flash, confetti, titles, overlays and motion go on top of any template; caption styles, glow, 3D and '
+                      'shaders need template="custom". Each goes in segments=[{type, t0, t1, ...}] on preview/render.')
 def effects() -> str:
     from .looks.textfx import STYLES
     from . import shaders
@@ -146,9 +153,12 @@ def effects() -> str:
             'thermal': 'heat-camera colours with a glow round the body', 'silver': 'the person turns to polished metal, light sliding over it',
             'paper': 'a photo cut out of paper: torn white edge, shadow, stop motion (on all: in front of a crumpled sheet)',
             'galaxy': 'the person is filled with deep space: nebula clouds and twinkling stars'}.items()},
-        'overlays (segment {type:"overlay", query})': ['confetti', 'light leak', 'fire', 'glitch', 'speed lines', 'explosion', 'any query matching the asset library'],
-        'motion_and_look (segment type)': {'zoom': 'punch-in', 'shake': 'impact shake', 'bw': 'black and white'},
-        'title (segment {type:"title", text})': 'big text on screen for the range',
+        'any_template (segment type)': {'glitch': 'the whole picture tears into slices with red and blue split apart, with its sound; 0.6-1.8 s (style "soft" for less)',
+                                        'flash': 'one white flash, 0.5 s', 'confetti': 'shot from both bottom corners, 3 s'},
+        'overlays (any template, segment {type:"overlay", query})': ['light leak', 'speed lines', 'fire', 'explosion', 'any query matching the asset library'],
+        'motion_and_look (any template, segment type)': {'zoom': 'punch-in', 'shake': 'impact shake', 'bw': 'black and white'},
+        'title (any template, segment {type:"title", text})': 'big text on screen for the range; style "glitch" tears the letters in red and cyan. '
+                                                              'A glitch hook = that title from 0 to 2.5 s + glitch from 0 to 1.5 s + shake',
     }, indent=1)
 
 
@@ -184,7 +194,7 @@ def analyze(video: str, start: float | None = None, end: float | None = None, la
 
 
 @mcp.tool(description='Build the edit WITHOUT rendering (fast) and return a contact sheet of its frames so you can look at it. '
-                      'Same arguments as render. template="custom" takes captions_style and segments=[{type,t0,t1,...}].')
+                      'Same arguments as render. segments=[{type,t0,t1,...}] puts effects() on top; template="custom" also takes captions_style.')
 def preview(video: str, template: str, words: list[str] | None = None, format: str | None = None, grade: str | None = None,
             start: float | None = None, end: float | None = None, captions: bool = True, smart: bool = False, hook: str | None = None,
             card: str | None = None, palette: str | None = None, captions_style: str | None = None, segments: list[dict] | None = None,
@@ -313,7 +323,7 @@ Work in this loop and do not skip steps:
 1. analyze("{video}"). Read the hook advice, hero words, moments and the suggested template. If the video is longer than ~75 s,
    pick ONE best clip (start/end) that is a complete thought with a strong first line.
 2. Decide and say in one line each: template (check templates()), 2-4 hero words copied exactly from the transcript,
-   format (9:16 reels/shorts/tiktok, 4:5 instagram feed, 16:9 youtube), colour grade, and any effects for "custom".
+   format (9:16 reels/shorts/tiktok, 4:5 instagram feed, 16:9 youtube), colour grade, and any effects.
    Rules: one look per video; effects only where the words earn them; never cover the face; sincere lines get no SFX.
    If the template has a skill, call skill(template) first and follow it.
 3. preview(...) and LOOK at the frames. Check: face clear; every text readable and inside the frame; hero words spelled right;

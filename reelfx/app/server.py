@@ -468,6 +468,9 @@ class H(BaseHTTPRequestHandler):
             if p == '/api/settings':
                 from .. import ai_editor
                 return self.send_json(ai_editor.status())
+            if p == '/api/models':                              # what the model menu shows
+                from .. import ai_editor
+                return self.send_json(ai_editor.models(parse_qs(u.query).get('provider', [None])[0]))
             if p == '/api/claude-connect':
                 from .. import claude_connect
                 return self.send_json(claude_connect.state())

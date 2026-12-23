@@ -123,11 +123,22 @@ def stamp(d=0.09):
     return _norm(np.tanh(tap + 0.6 * flick), 0.7)
 
 
-ALL = dict(whoosh=whoosh, pop=pop, punch=punch, riser=riser, boom=boom, shimmer=shimmer, click=click, tick=tick, snip=snip, paper=paper, stamp=stamp)
+def glitch(d=0.5):
+    """A digital stutter: noise and a square buzz chopped into short, uneven pieces."""
+    t = _t(d); g = np.random.default_rng(13); x = np.zeros_like(t); k = 0
+    while k < len(t):
+        n = int(SR * g.uniform(0.015, 0.06)); j = min(k + n, len(t))
+        if g.random() < 0.7:
+            x[k:j] = np.sign(np.sin(2 * np.pi * g.choice([90, 220, 740, 1500]) * t[k:j])) * 0.5 + g.standard_normal(j - k) * 0.35
+        k = j
+    return _norm(_lp(x, 6000) * np.exp(-t * 3), 0.6)
+
+
+ALL = dict(glitch=glitch, whoosh=whoosh, pop=pop, punch=punch, riser=riser, boom=boom, shimmer=shimmer, click=click, tick=tick, snip=snip, paper=paper, stamp=stamp)
 
 
 # real CC0 recordings that stand in for the synthesised sounds (reelfx/sounds, see its README for sources)
-BUNDLED = dict(whoosh='whoosh.mp3', pop='pop.mp3', punch='punch.mp3', riser='riser.mp3', boom='boom.mp3', shimmer='shimmer.mp3',
+BUNDLED = dict(glitch='glitch.mp3', whoosh='whoosh.mp3', pop='pop.mp3', punch='punch.mp3', riser='riser.mp3', boom='boom.mp3', shimmer='shimmer.mp3',
                click='soft-click.mp3', tick='tick.mp3', snip='scissors-snip.mp3', paper='paper-slide.mp3', stamp='stamp.mp3')
 SOUNDS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sounds')
 

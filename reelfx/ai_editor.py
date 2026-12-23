@@ -12,11 +12,12 @@ Use whatever AI you have:
 
 Keys are stored only on this computer in ~/.reelfx/config.json (mode 600) and sent only to the provider you picked.
 Everything else in reelfx works without AI."""
-import json, os, re, shutil, subprocess, time, urllib.request, urllib.error
+import json, os, re, shutil, subprocess, textwrap, time, urllib.request, urllib.error
 
 from .over import TOP
 
 MODEL = 'claude-opus-5-5'
+FALLBACK = ('claude-fable-5-2', 'claude-fable-5-1', 'claude-opus-5-6', 'claude-opus-5-5', 'claude-opus-5', 'claude-sonnet-5-6', 'claude-sonnet-5-5')   # models that take fallbacks='default'
 CONFIG = os.path.expanduser('~/.reelfx/config.json')
 PROVIDERS = {   # id -> (name, default model, needs a key)
     'claude_code': ('Claude (your subscription)', '', False),
@@ -26,8 +27,8 @@ PROVIDERS = {   # id -> (name, default model, needs a key)
     'openrouter': ('OpenRouter', 'openrouter/auto', True),
 }
 TEXT_STYLES = ['bold', 'cinema', 'creator', 'studio', 'signature', 'story', 'boxed', 'highlight', 'pop', 'bounce']
-OVERLAYS = ['light leak', 'confetti', 'glitch', 'speed lines']
-EFFECTS = ['text', 'title', 'overlay', 'zoom', 'shake', 'bw', 'focus', 'bgcolor', 'outline', 'halftone', 'thermal', 'silver', 'paper', 'galaxy']
+OVERLAYS = ['light leak', 'speed lines']
+EFFECTS = ['text', 'title', 'glitch', 'flash', 'confetti', 'overlay', 'zoom', 'shake', 'bw', 'focus', 'bgcolor', 'outline', 'halftone', 'thermal', 'silver', 'paper', 'galaxy']
 
 SHADER_COLORS = {'outline': ['lime', 'white', 'orange', 'violet', 'sky'], 'halftone': ['mix', 'blue', 'orange', 'yellow', 'green', 'pink'],
                  'thermal': ['heat', 'ice', 'acid'], 'silver': ['silver', 'gold', 'rose', 'steel'],
@@ -60,15 +61,15 @@ SCHEMA = {
         'captions_style': {'type': 'string', 'description': 'custom template caption style: ' + ' | '.join(TEXT_STYLES + ['none'])},
         'smart': {'type': 'boolean', 'description': 'add sound effects and overlays by meaning'},
         'cut': {'type': 'boolean', 'description': 'cut silences (custom template)'},
-        'effects': {'type': 'array', 'description': 'effects on parts of the video; templates other than custom take only overlay, zoom, shake, bw and title', 'items': {
+        'effects': {'type': 'array', 'description': 'effects on parts of the video; templates other than custom take only title, glitch, flash, confetti, overlay, zoom, shake and bw', 'items': {
             'type': 'object',
             'properties': {
                 'type': {'type': 'string', 'enum': EFFECTS},
                 't0': {'type': 'number', 'description': 'source seconds'},
                 't1': {'type': 'number'},
-                'style': {'type': ['string', 'null'], 'description': 'for type text: ' + ' | '.join(TEXT_STYLES)},
+                'style': {'type': ['string', 'null'], 'description': 'for type text: ' + ' | '.join(TEXT_STYLES) + '. For type title: glitch (the letters tear in red and cyan) or null. For type glitch: soft (less strong) or null (strong)'},
                 'query': {'type': ['string', 'null'], 'description': 'for type overlay: ' + ' | '.join(OVERLAYS)},
-                'text': {'type': ['string', 'null'], 'description': 'for type title: the title text'},
+                'text': {'type': ['string', 'null'], 'description': 'for type title: the title text, 2-6 words'},
                 'on': {'type': ['string', 'null'], 'description': 'for halftone, thermal, paper and galaxy: person | background | all (the whole picture); for silver: person | all; else null'},
                 'color': {'type': ['string', 'null'], 'description': 'for a shader, or null for its default. ' + '; '.join(f'{k}: {" | ".join(v)}' for k, v in SHADER_COLORS.items())},
             },
@@ -87,10 +88,16 @@ everything the request doesn't change (a follow-up like "remove the confetti" ch
 
 - Pick exactly one template from the catalog. Match it to the delivery and the content (the catalog says what each is for).
 - Hero words: 0-4 words copied exactly from the transcript that carry the idea (nouns, contrasts, numbers), never filler.
-- Effects: overlay, zoom, shake, bw (black-and-white) and title go on top of any template. Other templates have their own effects
+- Effects: title, glitch, flash, confetti, overlay, zoom, shake and bw (black-and-white) go on top of any template. Other templates have their own effects
   already, so add these there only when the user asks, and keep the ones in the current edit. Text styles on a part, focus blur,
   colour room and shaders only render with the "custom" template (Captions & Effects): pick it if the user asks for those.
   Effect times are source seconds inside the video; 1.5-3 s each.
+- "glitch" tears the whole picture into sideways slices with red and blue split apart, and has its own sound: 0.6-1.8 s, on the first
+  second or on one strong word. "flash" is one white flash (give it 0.5 s). "confetti" shoots from both bottom corners (3 s).
+- A hook, on any template: a title of 2-6 strong words from t0 0 to about 2.5 s. A "glitch hook" is that title with style "glitch" plus a
+  glitch from 0 to about 1.5 s; for "crazy" or "strong" add a shake over the same time and a flash where the glitch ends. The hook field
+  is only for the creator template. If the template shows its own big words in those seconds, still do what the user asked.
+- Say in the message only what is really in your plan.
 - Shaders are effects too: "outline" (striped lines spread out from the body over the background), "halftone" (black ink dots like a
   pop-art print, on a flat colour), "thermal" (heat-camera colours), "silver" (the person turns to
   polished metal), "paper" (the person becomes a torn paper cutout in their own room, stop motion), "galaxy" (the person is filled with
@@ -139,6 +146,7 @@ def save(provider=None, key=None, model=None):
     p = provider or c.get('provider')
     if key is not None and p:
         c[f'{p}_api_key'] = key.strip() or None
+        _MODELS.pop(p, None)                              # another key may have other models
     if model is not None and p:
         c.setdefault('models', {})[p] = model.strip() or None
     _save(c)
@@ -216,6 +224,81 @@ def available():
     return provider() is not None
 
 
+def chosen(p):
+    """The model picked for a provider ('' = your Claude Code's own default)."""
+    return ((_cfg().get('models') or {}).get(p)) or PROVIDERS[p][1]
+
+
+# These names always mean the newest one of their kind, so the list does not go out of date.
+CLAUDE_MODELS = [dict(id='', name='Default'), dict(id='fable', name='Fable', note='strongest, uses most of your plan'), dict(id='opus', name='Opus', note='strong'),
+                 dict(id='sonnet', name='Sonnet', note='balanced'), dict(id='haiku', name='Haiku', note='fastest, uses least')]
+_MODELS = {}
+
+
+def model_name(p, m):
+    if p == 'claude_code':
+        return next((x['name'] for x in CLAUDE_MODELS if x['id'] == m and m), '' if not m else m)
+    return next((x['name'] for x in (_MODELS.get(p) or (0, []))[1] if x['id'] == m), m)
+
+
+def _get(url, headers=None):
+    with urllib.request.urlopen(urllib.request.Request(url, headers=headers or {}), timeout=15) as r:
+        return json.load(r)
+
+
+def _list(p):
+    """The models your key can use for this, newest first, asked from the provider itself."""
+    if p == 'anthropic':
+        import anthropic
+        key = load_key('anthropic')
+        client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
+        out = []
+        for m in client.with_options(timeout=15, max_retries=1).models.list(limit=100):
+            c = getattr(m, 'capabilities', None)               # the chat needs both; an older SDK does not say, so it is let through
+            if c and not (c.structured_outputs.supported and c.effort.supported):
+                continue
+            out.append(dict(id=m.id, name=m.display_name))
+        return out
+    if p == 'openai':
+        rows = _get('https://api.openai.com/v1/models', {'Authorization': f'Bearer {load_key(p) or os.environ.get("OPENAI_API_KEY")}'})['data']
+        ok = [r for r in rows if re.match(r'(gpt-[4-9]|gpt-\d\d|o\d|chatgpt)', r['id'])
+              and not re.search(r'audio|realtime|image|tts|transcribe|search|instruct|codex|-pro|deep-research|\d{4}-\d\d-\d\d', r['id'])]
+        return [dict(id=r['id'], name=r['id']) for r in sorted(ok, key=lambda r: -(r.get('created') or 0))]
+    if p == 'gemini':
+        rows = _get('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {'x-goog-api-key': load_key(p) or os.environ.get('GEMINI_API_KEY') or ''}).get('models') or []
+        return [dict(id=r['name'].split('/')[-1], name=r.get('displayName') or r['name'].split('/')[-1]) for r in rows
+                if 'generateContent' in (r.get('supportedGenerationMethods') or []) and 'gemini' in r['name']
+                and not re.search(r'image|tts|audio|live|embedding|robotics|computer', r['name'])]
+    if p == 'openrouter':
+        rows = _get('https://openrouter.ai/api/v1/models')['data']
+        ok = [r for r in rows if 'response_format' in (r.get('supported_parameters') or []) and 'text' in ((r.get('architecture') or {}).get('output_modalities') or ['text'])]
+        return sorted((dict(id=r['id'], name=r.get('name') or r['id']) for r in ok), key=lambda r: r['name'].lower())
+    return []
+
+
+def models(p=None):
+    """-> what the model menu shows for a provider: {provider, model, models: [{id, name, note?}], error?}. Asked at most once an hour."""
+    p = p or provider()
+    if p not in PROVIDERS:
+        return dict(provider=None, model='', models=[])
+    now, err = chosen(p), None
+    if p == 'claude_code':
+        rows = list(CLAUDE_MODELS)
+    else:
+        if ready(p) and not (p in _MODELS and time.time() - _MODELS[p][0] < 3600):
+            try:
+                _MODELS[p] = (time.time(), _list(p))
+            except Exception as e:                             # offline, or a wrong key: the menu still has the one in use
+                print('models:', type(e).__name__, e, flush=True)
+                err = 'Could not get the list of models.'
+        rows = list((_MODELS.get(p) or (0, []))[1])
+        if not any(r['id'] == PROVIDERS[p][1] for r in rows):
+            rows.insert(0, dict(id=PROVIDERS[p][1], name=PROVIDERS[p][1]))
+    if now and not any(r['id'] == now for r in rows):          # a name typed by hand
+        rows.insert(0, dict(id=now, name=now))
+    return dict(provider=p, model=now, models=rows, **({'error': err} if err else {}))
+
+
 # ---------------------------------------------------------------- calling the AI
 
 def _json(text):
@@ -241,18 +324,20 @@ def _post(url, body, headers):
 
 
 def _call(p, system, user):
-    model = ((_cfg().get('models') or {}).get(p)) or PROVIDERS[p][1]
+    model = chosen(p)
     schema_note = '\n\nReply with only one JSON object matching this JSON Schema, no prose:\n' + json.dumps(SCHEMA)
     if p == 'anthropic':
         import anthropic
         key = load_key('anthropic')
         client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
-        kw = dict(betas=['server-side-fallback-2026-07-01'], fallbacks='default') if model == MODEL else {}
+        kw = dict(betas=['server-side-fallback-2026-07-01'], fallbacks='default') if model in FALLBACK else {}
         r = client.beta.messages.create(model=model, max_tokens=16000, system=system,
                                         output_config={'effort': 'medium', 'format': {'type': 'json_schema', 'schema': SCHEMA}},
                                         messages=[{'role': 'user', 'content': user}], **kw)
         if r.stop_reason == 'refusal':
             raise RuntimeError('Claude declined to suggest an edit for this clip.')
+        if r.stop_reason == 'schema_enforcement_failed':
+            raise RuntimeError('Claude sent an answer reelfx could not read. Try again.')
         return _json(next((b.text for b in r.content if b.type == 'text'), ''))
     if p == 'claude_code':                       # the user's own Claude login, headless; no tools needed
         cli = claude_cli()
@@ -345,14 +430,14 @@ def ask(system, user, images=(), started=None):
     p = provider()
     if not p:
         raise RuntimeError('Connect an AI first.')
-    model = ((_cfg().get('models') or {}).get(p)) or PROVIDERS[p][1]
+    model = chosen(p)
     if p == 'claude_code':
         text, n = _claude_code(system, user, images, model, started)
     elif p == 'anthropic':
         import anthropic
         key = load_key('anthropic')
         client = anthropic.Anthropic(api_key=key) if key else anthropic.Anthropic()
-        kw = dict(betas=['server-side-fallback-2026-07-01'], fallbacks='default') if model == MODEL else {}
+        kw = dict(betas=['server-side-fallback-2026-07-01'], fallbacks='default') if model in FALLBACK else {}
         content = [{'type': 'text', 'text': user}] + [x for name, f in images for x in (
             {'type': 'text', 'text': name}, {'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/jpeg', 'data': _b64(f)}})]
         r = client.beta.messages.create(model=model, max_tokens=16000, system=system, messages=[{'role': 'user', 'content': content}], **kw)
@@ -405,6 +490,10 @@ def _clean(out, catalog, edl, duration):
             if e.get('style') not in TEXT_STYLES:
                 continue
             g['style'] = e['style']
+        if (t, e.get('style')) in (('title', 'glitch'), ('glitch', 'soft')):
+            g['style'] = e['style']
+        if t == 'overlay' and e.get('query') in ('confetti', 'glitch'):      # their old name, from an edit made before they were effects of their own
+            t = g['type'] = e['query']
         if t == 'overlay':
             if e.get('query') not in OVERLAYS:
                 continue
@@ -412,7 +501,7 @@ def _clean(out, catalog, edl, duration):
         if t == 'title':
             if not (e.get('text') or '').strip():
                 continue
-            g['text'] = e['text'].strip()[:40]
+            g['text'] = textwrap.shorten(e['text'], 40, placeholder='') or e['text'].strip()[:40]
         if t in SHADER_COLORS:
             g['on'] = e.get('on') if t != 'outline' and e.get('on') in ('person', 'background', 'all') else None
             g['color'] = e.get('color') if e.get('color') in SHADER_COLORS[t] else None
@@ -454,4 +543,5 @@ def suggest(catalog, words_src, edl, duration, clips=None, prompt=None, current=
     user += f'\n<request>\n{prompt.strip() if prompt and prompt.strip() else "(no request: make the best edit)"}\n</request>'
     out = _clean(_call(p, SYSTEM, user), catalog, edl, duration)
     out['provider'] = PROVIDERS[p][0]
+    out['model'] = model_name(p, chosen(p))
     return out
